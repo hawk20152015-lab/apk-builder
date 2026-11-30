@@ -74,7 +74,6 @@ ThemeData buildTheme(Brightness b) {
     ),
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: ZoomPageTransitionsBuilder(),
-      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
     }),
     dividerColor: dark ? const Color(0xFF2A3050) : const Color(0xFFE6E8F2),
   );
