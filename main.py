@@ -22,6 +22,7 @@ from kivy.utils import get_color_from_hex as hx
 from kivy.graphics.transformation import Matrix
 from kivy.uix.screenmanager import ScreenManager, Screen, SlideTransition
 from kivy.uix.textinput import TextInput
+from kivy.uix.label import Label
 from kivy.uix.image import Image
 from kivy.uix.scatter import Scatter
 from kivy.uix.boxlayout import BoxLayout
@@ -80,11 +81,11 @@ def show_toast(msg):
 
 
 # ---------------------------------------------------------------- الألوان
-ACCENTS = ['#7C3AED', '#EC4899', '#F59E0B', '#10B981', '#3B82F6', '#EF4444', '#06B6D4', '#8B5CF6']
+ACCENTS = ['#4F46E5', '#0EA5E9', '#10B981', '#F59E0B', '#F43F5E', '#8B5CF6', '#14B8A6', '#F97316']
 
 
 def gradient(c_left, c_right, n=64):
-    """نسيج متدرج أفقي يُستخدم للشريط العلوي والأزرار."""
+    """نسيج متدرج أفقي يُستخدم للأزرار."""
     a, b = hx(c_left), hx(c_right)
     buf = bytearray()
     for i in range(n):
@@ -94,6 +95,26 @@ def gradient(c_left, c_right, n=64):
     tex.blit_buffer(bytes(buf), colorfmt='rgba', bufferfmt='ubyte')
     tex.wrap = 'clamp_to_edge'
     return tex
+
+
+def gradient3(c1, c2, c3, n=48):
+    """نسيج متدرج قطري بثلاثة ألوان للرأس والشريط العلوي."""
+    cols = [hx(c1), hx(c2), hx(c3)]
+    buf = bytearray()
+    for y in range(n):
+        for x in range(n):
+            t = (x + (n - 1 - y)) / (2.0 * (n - 1))
+            a, b, u = (cols[0], cols[1], t * 2) if t < .5 else (cols[1], cols[2], t * 2 - 1)
+            buf += bytes(int(255 * (a[k] + (b[k] - a[k]) * u)) for k in range(4))
+    tex = Texture.create(size=(n, n), colorfmt='rgba')
+    tex.blit_buffer(bytes(buf), colorfmt='rgba', bufferfmt='ubyte')
+    tex.wrap = 'clamp_to_edge'
+    return tex
+
+
+def safe_name(text, default='كتاب'):
+    s = ''.join(c for c in str(text or '') if c not in '\\/:*?"<>|\n\r\t').strip()
+    return (s or default)[:60]
 
 
 # ---------------------------------------------------------------- قاعدة البيانات
@@ -132,6 +153,14 @@ class DB:
     @staticmethod
     def now():
         return datetime.now().strftime('%Y-%m-%d %H:%M')
+
+    def stats(self):
+        q = lambda t: self.con.execute('SELECT COUNT(*) FROM ' + t).fetchone()[0]
+        return q('depts'), q('letters'), q('images')
+
+    def dept_name(self, dept_id):
+        r = self.con.execute('SELECT name FROM depts WHERE id = ?', (dept_id,)).fetchone()
+        return r['name'] if r else ''
 
     # ---- الدوائر
     def depts(self, q=''):
@@ -327,6 +356,17 @@ class IconBadge(RelativeLayout):
     icon = StringProperty('folder')
 
 
+class Pill(Label):
+    accent = ListProperty([0.49, 0.23, 0.93, 1])
+    raw = StringProperty('')
+
+
+class StatChip(BoxLayout):
+    value = StringProperty('0')
+    label = StringProperty('')
+    icon = StringProperty('folder')
+
+
 class ThumbButton(ButtonBehavior, Image):
     pass
 
@@ -406,6 +446,8 @@ class DeptScreen(Screen):
         for r in rows:
             box.add_widget(DeptCard(dept_id=r['id'], name_raw=r['name'], count=r['n'],
                                    accent=app.accent_for(r['id'])))
+        nd, nl, ni = app.db.stats()
+        self.ids.st_d.value, self.ids.st_l.value, self.ids.st_i.value = str(nd), str(nl), str(ni)
         self.ids.empty.text = '' if rows else ar(
             'لا توجد نتائج' if q else 'لا توجد دوائر بعد — اضغط + للإضافة')
 
@@ -470,6 +512,15 @@ class LettersScreen(Screen):
             self.refresh()
             show_toast('تم حذف الكتاب')
         app.confirm('حذف الكتاب وصوره؟', title, ok)
+
+    def share_letter(self, letter_id):
+        app = MDApp.get_running_app()
+        r = app.db.get_letter(letter_id)
+        if not r:
+            return
+        items = [{'file': i['file'], 'kind': i['kind'] or 'img', 'orig': i['orig'] or ''}
+                 for i in app.db.images(letter_id)]
+        app.share_letter(items, r['title'], r['owner'] or '', self.dept_name)
 
 
 class LetterScreen(Screen):
@@ -570,6 +621,14 @@ class LetterScreen(Screen):
         imgs = [i for i, it in enumerate(self.items) if it['kind'] == 'img']
         app.open_viewer([app.path(self.items[i]['file']) for i in imgs], imgs.index(idx))
 
+    def share(self):
+        if self.busy:
+            return
+        app = MDApp.get_running_app()
+        title = self.ids.title.raw.strip()
+        app.share_letter(self.items, title, self.ids.owner.raw.strip(),
+                         app.db.dept_name(self.dept_id))
+
     def save(self):
         if self.busy:
             return
@@ -638,6 +697,14 @@ class ViewerScreen(Screen):
             self.idx = new
             self._load()
 
+    def share_current(self):
+        if not self.paths:
+            return
+        app = MDApp.get_running_app()
+        title = app.root.get_screen('letter').ids.title.raw.strip()
+        name = '%s - %d.jpg' % (safe_name(title), self.idx + 1)
+        app.share_paths([(self.paths[self.idx], name)], ar_text=title)
+
     def on_leave(self, *a):
         self.ids.img.source = ''
 
@@ -669,16 +736,17 @@ KV = r'''
 
 <TopBar@BoxLayout>:
     size_hint_y: None
-    height: dp(60)
+    height: dp(64)
     padding: dp(6), 0, dp(10), 0
     spacing: dp(4)
     canvas.before:
         Color:
             rgba: 1, 1, 1, 1
-        Rectangle:
+        RoundedRectangle:
             pos: self.pos
             size: self.size
-            texture: app.grad
+            radius: [0, 0, dp(22), dp(22)]
+            texture: app.hero
 
 <WhiteIcon@MDIconButton>:
     theme_icon_color: 'Custom'
@@ -690,13 +758,14 @@ KV = r'''
     font_size: sp(16)
     size_hint: None, None
     size: self.texture_size
-    pos_hint: {'center_x': .5, 'center_y': .5}
+    pos_hint: {'center_x': .5, 'center_y': .45}
 
 <AppFab@MDFloatingActionButton>:
     icon: 'plus'
     icon_color: 1, 1, 1, 1
     theme_icon_color: 'Custom'
-    md_bg_color: app.c_pink
+    md_bg_color: app.c_accent
+    elevation: 3
     pos_hint: {}
 
 <ArabicInput>:
@@ -704,20 +773,20 @@ KV = r'''
     background_active: ''
     background_color: 1, 1, 1, 1
     foreground_color: app.c_text
-    hint_text_color: .62, .6, .72, 1
-    cursor_color: app.c_violet
-    padding: [dp(12), max(0, (self.height - self.line_height) / 2.0), dp(12), 0]
+    hint_text_color: .58, .62, .72, 1
+    cursor_color: app.c_primary
+    padding: [dp(14), max(0, (self.height - self.line_height) / 2.0), dp(14), 0]
     canvas.after:
         Color:
-            rgba: app.c_violet if self.focus else (.84, .8, .95, 1)
+            rgba: app.c_primary if self.focus else (.86, .89, .95, 1)
         Line:
-            rounded_rectangle: self.x, self.y, self.width, self.height, dp(12)
-            width: 1.6 if self.focus else 1.2
+            rounded_rectangle: self.x, self.y, self.width, self.height, dp(14)
+            width: 1.7 if self.focus else 1.1
 
 <ActionBtn>:
     size_hint_y: None
-    height: dp(50)
-    radius: [dp(14)]
+    height: dp(52)
+    radius: [dp(16)]
     ripple_behavior: True
     md_bg_color: 0, 0, 0, 0
     canvas.before:
@@ -726,33 +795,103 @@ KV = r'''
         RoundedRectangle:
             pos: self.pos
             size: self.size
-            radius: [dp(14)]
+            radius: [dp(16)]
             texture: app.grad if root.use_grad else None
     Label:
         text: app.ar(root.text)
         bold: True
-        font_size: sp(17)
+        font_size: sp(16)
         color: 1, 1, 1, 1
 
 <IconBadge>:
     size_hint: None, None
-    size: dp(48), dp(48)
+    size: dp(52), dp(52)
     pos_hint: {'center_y': .5}
     canvas.before:
         Color:
-            rgba: self.accent[0], self.accent[1], self.accent[2], .15
-        Ellipse:
+            rgba: root.accent[0], root.accent[1], root.accent[2], .22
+        RoundedRectangle:
+            pos: dp(3), dp(-3)
+            size: self.size
+            radius: [dp(16)]
+        Color:
+            rgba: root.accent
+        RoundedRectangle:
             pos: 0, 0
             size: self.size
+            radius: [dp(16)]
+        Color:
+            rgba: 1, 1, 1, .18
+        Ellipse:
+            pos: self.width * .45, self.height * .45
+            size: self.width * .7, self.height * .7
+            angle_start: 180
+            angle_end: 270
     MDIcon:
         icon: root.icon
         halign: 'center'
         theme_text_color: 'Custom'
-        text_color: root.accent
+        text_color: 1, 1, 1, 1
         font_size: sp(26)
         size_hint: None, None
         size: self.texture_size
         pos_hint: {'center_x': .5, 'center_y': .5}
+
+<Pill>:
+    text: app.ar(self.raw)
+    font_size: sp(12.5)
+    bold: True
+    color: self.accent
+    size_hint: None, None
+    size: self.texture_size[0] + dp(20), dp(24)
+    canvas.before:
+        Color:
+            rgba: self.accent[0], self.accent[1], self.accent[2], .12
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(12)]
+
+<StatChip>:
+    orientation: 'vertical'
+    padding: dp(6), dp(8)
+    canvas.before:
+        Color:
+            rgba: 1, 1, 1, .16
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(16)]
+        Color:
+            rgba: 1, 1, 1, .28
+        Line:
+            rounded_rectangle: self.x, self.y, self.width, self.height, dp(16)
+            width: 1
+    BoxLayout:
+        spacing: dp(4)
+        Widget
+        Label:
+            text: root.value
+            bold: True
+            font_size: sp(22)
+            color: 1, 1, 1, 1
+            size_hint_x: None
+            width: self.texture_size[0]
+        MDIcon:
+            icon: root.icon
+            theme_text_color: 'Custom'
+            text_color: hx('#FDE68A')
+            font_size: sp(18)
+            size_hint_x: None
+            width: dp(22)
+            pos_hint: {'center_y': .5}
+        Widget
+    Label:
+        text: app.ar(root.label)
+        font_size: sp(12.5)
+        color: 1, 1, 1, .88
+        size_hint_y: None
+        height: dp(18)
 
 <DocTile>:
     canvas.before:
@@ -761,7 +900,7 @@ KV = r'''
         RoundedRectangle:
             pos: 0, 0
             size: self.size
-            radius: [dp(12)]
+            radius: [dp(14)]
     MDIcon:
         icon: 'file-pdf-box' if root.kind == 'pdf' else 'file-word-box'
         theme_text_color: 'Custom'
@@ -784,38 +923,37 @@ KV = r'''
         shorten: True
         shorten_from: 'right'
 
+<SmallIcon@MDIconButton>:
+    theme_icon_color: 'Custom'
+    icon_size: sp(21)
+    pos_hint: {'center_y': .5}
+    size_hint_x: None
+    width: dp(38)
+
 <DeptCard>:
     size_hint_y: None
-    height: dp(80)
-    radius: [dp(16)]
+    height: dp(86)
+    radius: [dp(20)]
     elevation: 1
-    padding: dp(4), 0, dp(16), 0
-    spacing: dp(6)
+    shadow_softness: 6
+    shadow_offset: 0, -2
+    padding: dp(2), 0, dp(14), 0
+    spacing: dp(10)
     md_bg_color: 1, 1, 1, 1
     ripple_behavior: True
     on_release: app.open_dept(root.dept_id, root.name_raw)
-    canvas.after:
-        Color:
-            rgba: root.accent
-        RoundedRectangle:
-            pos: self.right - dp(6), self.y
-            size: dp(6), self.height
-            radius: [0, dp(16), dp(16), 0]
-    MDIconButton:
-        icon: 'delete-outline'
-        theme_icon_color: 'Custom'
+    SmallIcon:
+        icon: 'trash-can-outline'
         icon_color: app.c_red
-        pos_hint: {'center_y': .5}
         on_release: app.root.get_screen('depts').delete_dept(root.dept_id, root.name_raw)
-    MDIconButton:
+    SmallIcon:
         icon: 'pencil-outline'
-        theme_icon_color: 'Custom'
-        icon_color: app.c_violet
-        pos_hint: {'center_y': .5}
+        icon_color: app.c_muted
         on_release: app.root.get_screen('depts').rename_dept(root.dept_id, root.name_raw)
     BoxLayout:
         orientation: 'vertical'
-        padding: 0, dp(13)
+        padding: 0, dp(14)
+        spacing: dp(4)
         Label:
             text: app.ar(root.name_raw)
             font_size: sp(18)
@@ -826,43 +964,46 @@ KV = r'''
             text_size: self.size
             shorten: True
             shorten_from: 'left'
-        Label:
-            text: app.ar('عدد الكتب: ' + str(root.count))
-            font_size: sp(14)
-            bold: True
-            color: root.accent
-            halign: 'right'
-            valign: 'middle'
-            text_size: self.size
+        AnchorLayout:
+            anchor_x: 'right'
+            size_hint_y: None
+            height: dp(24)
+            Pill:
+                accent: root.accent
+                raw: str(root.count) + ' كتاب'
     IconBadge:
         accent: root.accent
-        icon: 'folder'
+        icon: 'folder-open'
 
 <LetterCard>:
     size_hint_y: None
-    height: dp(96)
-    radius: [dp(16)]
+    height: dp(108)
+    radius: [dp(20)]
     elevation: 1
-    padding: dp(4), dp(10), dp(16), dp(10)
-    spacing: dp(8)
+    shadow_softness: 6
+    shadow_offset: 0, -2
+    padding: dp(2), dp(10), dp(12), dp(10)
+    spacing: dp(10)
     md_bg_color: 1, 1, 1, 1
     ripple_behavior: True
     on_release: app.open_letter(root.letter_id)
-    canvas.after:
-        Color:
-            rgba: root.accent
-        RoundedRectangle:
-            pos: self.right - dp(6), self.y
-            size: dp(6), self.height
-            radius: [0, dp(16), dp(16), 0]
-    MDIconButton:
-        icon: 'delete-outline'
-        theme_icon_color: 'Custom'
-        icon_color: app.c_red
-        pos_hint: {'center_y': .5}
-        on_release: app.root.get_screen('letters').delete_letter(root.letter_id, root.title_raw)
     BoxLayout:
         orientation: 'vertical'
+        size_hint_x: None
+        width: dp(40)
+        SmallIcon:
+            icon: 'share-variant'
+            icon_color: app.c_sky
+            pos_hint: {'center_x': .5}
+            on_release: app.root.get_screen('letters').share_letter(root.letter_id)
+        SmallIcon:
+            icon: 'trash-can-outline'
+            icon_color: app.c_red
+            pos_hint: {'center_x': .5}
+            on_release: app.root.get_screen('letters').delete_letter(root.letter_id, root.title_raw)
+    BoxLayout:
+        orientation: 'vertical'
+        spacing: dp(2)
         Label:
             text: app.ar(root.title_raw)
             font_size: sp(17)
@@ -873,43 +1014,93 @@ KV = r'''
             text_size: self.size
             shorten: True
             shorten_from: 'left'
-        Label:
-            text: app.ar('صاحب الشأن: ' + (root.owner_raw or '-'))
-            font_size: sp(14)
-            color: .32, .3, .45, 1
-            halign: 'right'
-            valign: 'middle'
-            text_size: self.size
-            shorten: True
-            shorten_from: 'left'
-        Label:
-            text: app.ar(root.date + '   |   المرفقات: ' + str(root.n))
-            font_size: sp(13)
-            bold: True
-            color: root.accent
-            halign: 'right'
-            valign: 'middle'
-            text_size: self.size
+        BoxLayout:
+            spacing: dp(4)
+            Label:
+                text: app.ar(root.owner_raw or '-')
+                font_size: sp(14)
+                color: app.c_sub
+                halign: 'right'
+                valign: 'middle'
+                text_size: self.size
+                shorten: True
+                shorten_from: 'left'
+            MDIcon:
+                icon: 'account-outline'
+                theme_text_color: 'Custom'
+                text_color: app.c_muted
+                font_size: sp(17)
+                size_hint_x: None
+                width: dp(20)
+                pos_hint: {'center_y': .5}
+        BoxLayout:
+            size_hint_y: None
+            height: dp(26)
+            spacing: dp(6)
+            Widget
+            Pill:
+                accent: app.c_muted
+                raw: root.date
+                pos_hint: {'center_y': .5}
+            Pill:
+                accent: root.accent
+                raw: str(root.n) + ' مرفق'
+                pos_hint: {'center_y': .5}
     RelativeLayout:
         size_hint_x: None
-        width: dp(70)
+        width: dp(78)
         canvas.before:
             Color:
-                rgba: root.accent[0], root.accent[1], root.accent[2], .14
+                rgba: root.accent[0], root.accent[1], root.accent[2], .12
             RoundedRectangle:
                 pos: 0, 0
                 size: self.size
-                radius: [dp(12)]
+                radius: [dp(14)]
         MDIcon:
             icon: 'file-document-outline'
             halign: 'center'
             theme_text_color: 'Custom'
             text_color: root.accent
+            font_size: sp(32)
             opacity: 0 if root.thumb else 1
         Image:
             source: root.thumb
             fit_mode: 'cover'
             opacity: 1 if root.thumb else 0
+
+<Footer@BoxLayout>:
+    size_hint_y: None
+    height: dp(42)
+    spacing: dp(6)
+    canvas.before:
+        Color:
+            rgba: 1, 1, 1, 1
+        Rectangle:
+            pos: self.pos
+            size: self.size
+        Color:
+            rgba: 1, 1, 1, 1
+        Rectangle:
+            pos: self.x, self.top - dp(3)
+            size: self.width, dp(3)
+            texture: app.grad
+    Widget
+    Label:
+        text: app.ar('تصميم عمر كريم')
+        bold: True
+        font_size: sp(14)
+        color: app.c_primary
+        size_hint_x: None
+        width: self.texture_size[0]
+    MDIcon:
+        icon: 'pencil-ruler'
+        theme_text_color: 'Custom'
+        text_color: app.c_accent
+        font_size: sp(20)
+        size_hint_x: None
+        width: dp(24)
+        pos_hint: {'center_y': .5}
+    Widget
 
 <DeptScreen>:
     BoxLayout:
@@ -920,70 +1111,120 @@ KV = r'''
             Rectangle:
                 pos: self.pos
                 size: self.size
-        TopBar:
-            WhiteIcon:
-                icon: 'backup-restore'
-                on_release: app.backup_menu()
-            BarTitle:
-                text: app.ar('أرشيف الكتب')
-            MDIcon:
-                icon: 'archive'
-                theme_text_color: 'Custom'
-                text_color: 1, 1, 1, 1
-                size_hint_x: None
-                width: dp(34)
-                pos_hint: {'center_y': .5}
+        BoxLayout:
+            orientation: 'vertical'
+            size_hint_y: None
+            height: dp(258)
+            padding: dp(14), dp(10), dp(14), dp(16)
+            spacing: dp(10)
+            canvas.before:
+                Color:
+                    rgba: 1, 1, 1, 1
+                RoundedRectangle:
+                    pos: self.pos
+                    size: self.size
+                    radius: [0, 0, dp(30), dp(30)]
+                    texture: app.hero
+                Color:
+                    rgba: 1, 1, 1, .07
+                Ellipse:
+                    pos: self.x - dp(70), self.top - dp(150)
+                    size: dp(220), dp(220)
+                Ellipse:
+                    pos: self.right - dp(90), self.y + dp(40)
+                    size: dp(150), dp(150)
+            BoxLayout:
+                size_hint_y: None
+                height: dp(48)
+                spacing: dp(8)
+                WhiteIcon:
+                    icon: 'cloud-sync-outline'
+                    on_release: app.backup_menu()
+                Widget
+                BoxLayout:
+                    orientation: 'vertical'
+                    size_hint_x: None
+                    width: dp(220)
+                    Label:
+                        text: app.ar('أرشيف الكتب')
+                        bold: True
+                        font_size: sp(23)
+                        color: 1, 1, 1, 1
+                        halign: 'right'
+                        valign: 'middle'
+                        text_size: self.size
+                    Label:
+                        text: app.ar('كتبك الرسمية منظمة وجاهزة للمشاركة')
+                        font_size: sp(12.5)
+                        color: 1, 1, 1, .8
+                        halign: 'right'
+                        valign: 'top'
+                        text_size: self.size
+                        size_hint_y: None
+                        height: dp(18)
+                IconBadge:
+                    accent: 1, 1, 1, .22
+                    icon: 'archive-outline'
+            BoxLayout:
+                size_hint_y: None
+                height: dp(72)
+                spacing: dp(10)
+                StatChip:
+                    id: st_i
+                    icon: 'paperclip'
+                    label: 'المرفقات'
+                StatChip:
+                    id: st_l
+                    icon: 'file-document-multiple-outline'
+                    label: 'الكتب'
+                StatChip:
+                    id: st_d
+                    icon: 'folder-multiple-outline'
+                    label: 'الدوائر'
+            Widget:
+                size_hint_y: None
+                height: dp(2)
+            RelativeLayout:
+                size_hint_y: None
+                height: dp(52)
+                ArabicInput:
+                    id: search
+                    hint_raw: 'ابحث عن دائرة...'
+                    padding: [dp(14), max(0, (self.height - self.line_height) / 2.0), dp(44), 0]
+                    on_raw: root.refresh()
+                MDIcon:
+                    icon: 'magnify'
+                    theme_text_color: 'Custom'
+                    text_color: app.c_primary
+                    font_size: sp(24)
+                    size_hint: None, None
+                    size: dp(28), dp(28)
+                    pos: self.parent.width - dp(38), dp(12)
         BoxLayout:
             size_hint_y: None
-            height: dp(66)
-            padding: dp(12), dp(8)
-            ArabicInput:
-                id: search
-                hint_raw: 'ابحث عن دائرة...'
-                on_raw: root.refresh()
+            height: dp(40)
+            padding: dp(20), dp(8), dp(20), 0
+            Widget
+            Label:
+                text: app.ar('الدوائر')
+                bold: True
+                font_size: sp(16)
+                color: app.c_text
+                size_hint_x: None
+                width: self.texture_size[0]
         ScrollView:
             do_scroll_x: False
             MDBoxLayout:
                 id: box
                 orientation: 'vertical'
                 adaptive_height: True
-                padding: dp(12), dp(4), dp(12), dp(96)
-                spacing: dp(10)
-        BoxLayout:
-            size_hint_y: None
-            height: dp(40)
-            spacing: dp(6)
-            canvas.before:
-                Color:
-                    rgba: 1, 1, 1, 1
-                Rectangle:
-                    pos: self.pos
-                    size: self.size
-                Rectangle:
-                    pos: self.x, self.top - dp(3)
-                    size: self.width, dp(3)
-                    texture: app.grad
-            Widget
-            Label:
-                text: app.ar('تصميم عمر كريم')
-                bold: True
-                font_size: sp(14)
-                color: app.c_violet
-                size_hint_x: None
-                width: self.texture_size[0]
-            MDIcon:
-                icon: 'pencil-ruler'
-                theme_text_color: 'Custom'
-                text_color: app.c_pink
-                font_size: sp(20)
-                size_hint_x: None
-                width: dp(24)
-                pos_hint: {'center_y': .5}
-            Widget
+                padding: dp(14), dp(6), dp(14), dp(96)
+                spacing: dp(12)
+        Footer
     EmptyLabel:
         id: empty
     AppFab:
-        pos: dp(18), dp(58)
+        pos: dp(18), dp(60)
         on_release: root.add_dept()
 
 <LettersScreen>:
@@ -996,32 +1237,65 @@ KV = r'''
                 pos: self.pos
                 size: self.size
         TopBar:
+            Widget:
+                size_hint_x: None
+                width: dp(4)
             BarTitle:
                 text: app.ar(root.dept_name)
+            MDIcon:
+                icon: 'folder-open'
+                theme_text_color: 'Custom'
+                text_color: hx('#FDE68A')
+                size_hint_x: None
+                width: dp(30)
+                pos_hint: {'center_y': .5}
             WhiteIcon:
                 icon: 'arrow-right'
                 on_release: app.go_back()
         BoxLayout:
             size_hint_y: None
-            height: dp(66)
-            padding: dp(12), dp(8)
-            ArabicInput:
-                id: search
-                hint_raw: 'ابحث بالعنوان أو صاحب الشأن...'
-                on_raw: root.refresh()
+            height: dp(70)
+            padding: dp(14), dp(10)
+            RelativeLayout:
+                ArabicInput:
+                    id: search
+                    hint_raw: 'ابحث بالعنوان أو صاحب الشأن...'
+                    padding: [dp(14), max(0, (self.height - self.line_height) / 2.0), dp(44), 0]
+                    on_raw: root.refresh()
+                MDIcon:
+                    icon: 'magnify'
+                    theme_text_color: 'Custom'
+                    text_color: app.c_primary
+                    font_size: sp(24)
+                    size_hint: None, None
+                    size: dp(28), dp(28)
+                    pos: self.parent.width - dp(38), (self.parent.height - dp(28)) / 2
         ScrollView:
             do_scroll_x: False
             MDBoxLayout:
                 id: box
                 orientation: 'vertical'
                 adaptive_height: True
-                padding: dp(12), dp(4), dp(12), dp(96)
-                spacing: dp(10)
+                padding: dp(14), dp(4), dp(14), dp(96)
+                spacing: dp(12)
     EmptyLabel:
         id: empty
     AppFab:
         pos: dp(18), dp(22)
         on_release: app.new_letter()
+
+<Section@MDBoxLayout>:
+    orientation: 'vertical'
+    adaptive_height: True
+    padding: dp(14)
+    spacing: dp(8)
+    canvas.before:
+        Color:
+            rgba: 1, 1, 1, 1
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(20)]
 
 <LetterScreen>:
     BoxLayout:
@@ -1033,6 +1307,9 @@ KV = r'''
                 pos: self.pos
                 size: self.size
         TopBar:
+            WhiteIcon:
+                icon: 'share-variant'
+                on_release: root.share()
             BarTitle:
                 id: hdr
             WhiteIcon:
@@ -1044,78 +1321,95 @@ KV = r'''
                 orientation: 'vertical'
                 adaptive_height: True
                 padding: dp(14)
-                spacing: dp(8)
-                RLabel:
-                    text: app.ar('عنوان الكتاب')
-                    bold: True
-                    color: app.c_violet
-                ArabicInput:
-                    id: title
-                    size_hint_y: None
-                    height: dp(50)
-                    hint_raw: 'مثال: كتاب رقم 125 بخصوص...'
-                RLabel:
-                    text: app.ar('اسم صاحب الشأن')
-                    bold: True
-                    color: app.c_violet
-                ArabicInput:
-                    id: owner
-                    size_hint_y: None
-                    height: dp(50)
-                    hint_raw: 'الاسم الكامل'
-                RLabel:
-                    id: date_lbl
-                    color: app.c_muted
-                    font_size: sp(13)
-                BoxLayout:
-                    size_hint_y: None
-                    height: dp(46)
-                    spacing: dp(10)
-                    ActionBtn:
-                        text: 'إضافة ملف Word / PDF'
-                        bg: app.c_violet
-                        height: dp(44)
-                        pos_hint: {'center_y': .5}
-                        on_release: root.add_docs()
-                    ActionBtn:
-                        text: 'إضافة صور'
-                        bg: app.c_pink
-                        size_hint_x: .7
-                        height: dp(44)
-                        pos_hint: {'center_y': .5}
-                        on_release: root.add_images()
-                RLabel:
-                    id: img_count
-                    bold: True
-                    color: app.c_violet
-                    height: dp(30)
-                Label:
-                    id: busy
-                    size_hint_y: None
-                    height: 0
-                    bold: True
-                    color: app.c_pink
-                    font_size: sp(15)
-                GridLayout:
-                    id: grid
-                    cols: 3
-                    spacing: dp(8)
-                    size_hint_y: None
-                    height: self.minimum_height
-                RLabel:
-                    id: no_imgs
-                    halign: 'center'
-                    color: app.c_muted
+                spacing: dp(14)
+                Section:
+                    RLabel:
+                        text: app.ar('عنوان الكتاب')
+                        bold: True
+                        color: app.c_primary
+                    ArabicInput:
+                        id: title
+                        size_hint_y: None
+                        height: dp(50)
+                        hint_raw: 'مثال: كتاب رقم 125 بخصوص...'
+                    RLabel:
+                        text: app.ar('اسم صاحب الشأن')
+                        bold: True
+                        color: app.c_primary
+                    ArabicInput:
+                        id: owner
+                        size_hint_y: None
+                        height: dp(50)
+                        hint_raw: 'الاسم الكامل'
+                    RLabel:
+                        id: date_lbl
+                        color: app.c_muted
+                        font_size: sp(13)
+                Section:
+                    BoxLayout:
+                        size_hint_y: None
+                        height: dp(30)
+                        RLabel:
+                            id: img_count
+                            bold: True
+                            color: app.c_text
+                            height: dp(30)
+                        MDIcon:
+                            icon: 'paperclip'
+                            theme_text_color: 'Custom'
+                            text_color: app.c_accent
+                            size_hint_x: None
+                            width: dp(28)
+                            pos_hint: {'center_y': .5}
+                    BoxLayout:
+                        size_hint_y: None
+                        height: dp(48)
+                        spacing: dp(10)
+                        ActionBtn:
+                            text: 'ملف Word / PDF'
+                            bg: app.c_primary
+                            height: dp(46)
+                            pos_hint: {'center_y': .5}
+                            on_release: root.add_docs()
+                        ActionBtn:
+                            text: 'إضافة صور'
+                            bg: app.c_accent
+                            height: dp(46)
+                            pos_hint: {'center_y': .5}
+                            on_release: root.add_images()
+                    Label:
+                        id: busy
+                        size_hint_y: None
+                        height: 0
+                        bold: True
+                        color: app.c_accent
+                        font_size: sp(15)
+                    GridLayout:
+                        id: grid
+                        cols: 3
+                        spacing: dp(8)
+                        size_hint_y: None
+                        height: self.minimum_height
+                    RLabel:
+                        id: no_imgs
+                        halign: 'center'
+                        color: app.c_muted
         BoxLayout:
             size_hint_y: None
-            height: dp(74)
+            height: dp(78)
             padding: dp(14), dp(12)
+            spacing: dp(10)
             canvas.before:
                 Color:
                     rgba: 1, 1, 1, 1
                 Rectangle:
                     pos: self.pos
                     size: self.size
+            ActionBtn:
+                text: 'مشاركة'
+                bg: app.c_sky
+                size_hint_x: .45
+                on_release: root.share()
             ActionBtn:
                 text: 'حفظ'
                 use_grad: True
@@ -1124,21 +1418,23 @@ KV = r'''
 <ViewerScreen>:
     canvas.before:
         Color:
-            rgba: .06, .04, .12, 1
+            rgba: .04, .05, .12, 1
         Rectangle:
             pos: self.pos
             size: self.size
     BoxLayout:
         orientation: 'vertical'
         TopBar:
+            WhiteIcon:
+                icon: 'share-variant'
+                on_release: root.share_current()
             Label:
                 id: counter
                 color: 1, 1, 1, 1
                 bold: True
                 font_size: sp(16)
-                halign: 'left'
+                halign: 'center'
                 valign: 'middle'
-                padding: dp(8), 0
                 text_size: self.size
             WhiteIcon:
                 icon: 'arrow-right'
@@ -1164,7 +1460,7 @@ KV = r'''
                 on_release: root.step(1)
             Label:
                 text: app.ar('نقرتان للتكبير')
-                color: .75, .72, .85, 1
+                color: .72, .76, .88, 1
                 font_size: sp(13)
             WhiteIcon:
                 icon: 'chevron-right'
@@ -1177,19 +1473,23 @@ KV = r'''
 class ArchiveApp(MDApp):
     def build(self):
         self.title = 'أرشيف الكتب'
-        self.theme_cls.primary_palette = 'DeepPurple'
+        self.theme_cls.primary_palette = 'Indigo'
         self.theme_cls.theme_style = 'Light'
         if os.path.exists(os.path.join(HERE, 'icon.png')):
             self.icon = os.path.join(HERE, 'icon.png')
-        self.c_violet = hx('#7C3AED')
-        self.c_pink = hx('#EC4899')
+        self.c_primary = hx('#4F46E5')
+        self.c_sky = hx('#0EA5E9')
+        self.c_accent = hx('#F97316')
+        self.c_violet, self.c_pink = self.c_primary, self.c_accent
         self.c_red = hx('#EF4444')
-        self.c_bg = hx('#F5F3FF')
-        self.c_text = hx('#1E1B4B')
-        self.c_muted = hx('#8B87A8')
+        self.c_bg = hx('#EEF2F9')
+        self.c_text = hx('#0F172A')
+        self.c_sub = hx('#475569')
+        self.c_muted = hx('#94A3B8')
         self.c_pdf = hx('#E11D48')
         self.c_word = hx('#2563EB')
-        self.grad = gradient('#EC4899', '#7C3AED')
+        self.grad = gradient('#06B6D4', '#4F46E5')
+        self.hero = gradient3('#312E81', '#4F46E5', '#06B6D4')
         Window.softinput_mode = 'below_target'
 
         self.img_dir = os.path.join(self.user_data_dir, 'images')
@@ -1453,8 +1753,9 @@ class ArchiveApp(MDApp):
         cache = getattr(self, '_uri_cache', None)
         if cache is None:
             cache = self._uri_cache = {}
-        if path in cache:
-            return cache[path]
+        key = (path, os.path.getmtime(path), orig)
+        if key in cache:
+            return cache[key]
         import shutil
         base = os.path.splitext(orig)[0] or 'file'
         safe = ''.join(c for c in base if c not in '\\/:*?"<>|') + ext
@@ -1469,8 +1770,176 @@ class ArchiveApp(MDApp):
                 os.remove(tmp)
             except OSError:
                 pass
-        cache[path] = uri
+        if uri:
+            cache[key] = uri
         return uri
+
+    # ---- مشاركة الكتاب
+    def share_letter(self, items, title, owner, dept):
+        """مشاركة كتاب كامل: ملف PDF واحد من صوره، أو الصور والملفات كما هي."""
+        imgs = [it for it in items if it['kind'] == 'img']
+        docs = [it for it in items if it['kind'] != 'img']
+        if not items:
+            show_toast('لا توجد مرفقات للمشاركة')
+            return
+        lines = ['الكتاب: ' + (title or '-')]
+        if owner:
+            lines.append('صاحب الشأن: ' + owner)
+        if dept:
+            lines.append('الدائرة: ' + dept)
+        text = '\n'.join(lines)
+        base = safe_name(title)
+
+        files = []
+        n = 0
+        for it in items:
+            if it['kind'] == 'img':
+                n += 1
+                files.append((self.path(it['file']), '%s - %d.jpg' % (base, n)))
+            else:
+                ext = os.path.splitext(it['file'])[1].lower()
+                orig = os.path.splitext(it['orig'] or '')[0] or base
+                files.append((self.path(it['file']), safe_name(orig) + ext))
+
+        if not imgs:                       # ملفات فقط: لا حاجة للسؤال
+            self.share_paths(files, text)
+            return
+
+        def go(kind):
+            dlg.dismiss()
+            if kind == 'pdf':
+                self.share_pdf([self.path(it['file']) for it in imgs], base, text,
+                               extra=[f for f in files if not f[1].endswith('.jpg')])
+            else:
+                self.share_paths(files, text)
+
+        msg = 'الكتاب فيه %d صورة' % len(imgs)
+        if docs:
+            msg += ' و %d ملف' % len(docs)
+        msg += '.\nملف PDF يجمع الصور بالترتيب في ملف واحد مناسب للطباعة والإرسال.'
+        dlg = MDDialog(
+            title=ar('مشاركة الكتاب'), text=ar_lines(msg),
+            buttons=[
+                MDFlatButton(text=ar('إلغاء'), on_release=lambda *a: dlg.dismiss()),
+                MDRaisedButton(text=ar('الصور'), md_bg_color=self.c_sky,
+                               on_release=lambda *a: go('files')),
+                MDRaisedButton(text=ar('ملف PDF'), md_bg_color=self.c_primary,
+                               on_release=lambda *a: go('pdf'))])
+        self._align_dialog(dlg)
+        dlg.open()
+
+    def share_pdf(self, img_paths, base, text, extra=()):
+        show_toast('جاري تجهيز ملف PDF...')
+
+        def work():
+            out, err = None, None
+            try:
+                from PIL import Image as PImage
+                tmp_dir = os.path.join(self.user_data_dir, 'share_tmp')
+                os.makedirs(tmp_dir, exist_ok=True)
+                out = os.path.join(tmp_dir, base + '.pdf')
+                pages = []
+                for p in img_paths:
+                    im = PImage.open(p)
+                    if im.mode != 'RGB':
+                        im = im.convert('RGB')
+                    if max(im.size) > 2200:        # حجم مناسب للإرسال مع وضوح القراءة
+                        im.thumbnail((2200, 2200))
+                    pages.append(im)
+                pages[0].save(out, 'PDF', save_all=True, append_images=pages[1:],
+                              resolution=200.0)
+            except Exception as e:
+                err = str(e)
+                print('pdf failed:', e)
+            Clock.schedule_once(lambda dt: self._pdf_ready(out, err, base, text, extra))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _pdf_ready(self, out, err, base, text, extra):
+        if err or not out:
+            show_toast('تعذر إنشاء ملف PDF')
+            return
+        if platform != 'android':
+            import shutil
+            final = os.path.join(os.path.expanduser('~'), os.path.basename(out))
+            shutil.move(out, final)
+            show_toast('حُفظ الملف في: ' + final)
+            return
+        self.share_paths([(out, base + '.pdf')] + list(extra), text, temp=[out])
+
+    def share_paths(self, files, ar_text='', temp=()):
+        """files = [(المسار الداخلي, الاسم الظاهر)] — نسخها للتخزين المشترك ثم فتح قائمة المشاركة."""
+        if platform != 'android':
+            show_toast('المشاركة متاحة على الهاتف')
+            return
+
+        def work():
+            uris = []
+            try:
+                for path, name in files:
+                    try:
+                        u = self._shared_uri(path, name, os.path.splitext(name)[1].lower())
+                        if u:
+                            uris.append(u)
+                    except Exception as e:
+                        print('share copy failed:', name, e)
+            finally:
+                for t in temp:
+                    try:
+                        os.remove(t)
+                    except OSError:
+                        pass
+                try:
+                    from jnius import detach
+                    detach()
+                except Exception:
+                    pass
+            exts = {os.path.splitext(n)[1].lower() for _, n in files}
+            if exts <= {'.jpg', '.jpeg', '.png'}:
+                mime = 'image/*'
+            elif exts == {'.pdf'}:
+                mime = 'application/pdf'
+            else:
+                mime = '*/*'
+            Clock.schedule_once(lambda dt: self._fire_share(uris, mime, ar_text))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _fire_share(self, uris, mime, text):
+        if not uris:
+            show_toast('تعذرت المشاركة')
+            return
+        try:
+            from jnius import autoclass, cast
+            Intent = autoclass('android.content.Intent')
+            ArrayList = autoclass('java.util.ArrayList')
+            String = autoclass('java.lang.String')
+            PythonActivity = autoclass('org.kivy.android.PythonActivity')
+            if len(uris) == 1:
+                intent = Intent(Intent.ACTION_SEND)
+                intent.putExtra(Intent.EXTRA_STREAM, cast('android.os.Parcelable', uris[0]))
+            else:
+                intent = Intent(Intent.ACTION_SEND_MULTIPLE)
+                lst = ArrayList()
+                for u in uris:
+                    lst.add(u)
+                intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, lst)
+            intent.setType(mime)
+            if text:
+                intent.putExtra(Intent.EXTRA_TEXT, cast('java.lang.CharSequence', String(text)))
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            PythonActivity.mActivity.startActivity(
+                Intent.createChooser(intent, cast('java.lang.CharSequence',
+                                                  String('مشاركة الكتاب'))))
+        except Exception as e:
+            print('share intent failed, fallback:', e)
+            try:
+                from androidstorage4kivy import ShareSheet
+                if len(uris) == 1:
+                    ShareSheet().share_file(uris[0])
+                else:
+                    ShareSheet().share_file_list(uris)
+            except Exception as e2:
+                print('share failed:', e2)
+                show_toast('تعذرت المشاركة')
 
     # ---- النسخ الاحتياطي والاستعادة
     def backup_menu(self):
