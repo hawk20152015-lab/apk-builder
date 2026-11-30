@@ -5,6 +5,9 @@ on:
   push:
     branches: [ ikhtabirni-flutter ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -58,10 +61,37 @@ jobs:
         run: flutter pub get
 
       - name: Analyze (errors only)
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.log
 
       - name: Build APK
-        run: flutter build apk --release --split-per-abi
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build apk --release --split-per-abi 2>&1 | tee build.log
+
+      - name: Publish APK to Releases
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ikhtabirni-v3-${{ github.run_number }}
+          name: "Ikhtabirni 3.0 - build ${{ github.run_number }}"
+          target_commitish: ${{ github.sha }}
+          files: build/app/outputs/flutter-apk/*.apk
+
+      - name: Publish logs on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ikhtabirni-log-${{ github.run_number }}
+          name: "Ikhtabirni build log ${{ github.run_number }}"
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: |
+            analyze.log
+            build.log
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
