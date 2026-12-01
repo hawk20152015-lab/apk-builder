@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'ai.dart';
+import 'notify.dart';
 import 'auth.dart';
 import 'config.dart';
 import 'curriculum.dart';
@@ -112,6 +113,30 @@ class _SettingsPageState extends State<SettingsPage> {
           ]),
         ),
         const SizedBox(height: 14),
+        _notifyCardFor(context, st),
+        const SizedBox(height: 14),
+        if (st.managed)
+          SoftCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SectionTitle(tr('ai_service'), icon: Icons.smart_toy_outlined),
+              Row(children: [
+                Icon(st.apiKey.isEmpty ? Icons.cloud_off_rounded : Icons.verified_rounded,
+                    color: st.apiKey.isEmpty ? warnColor : okColor),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: Text(st.apiKey.isEmpty ? tr('service_off') : tr('service_on'),
+                        style: const TextStyle(fontWeight: FontWeight.w700, height: 1.5))),
+              ]),
+              const SizedBox(height: 10),
+              Text(tr('usage_today', {'a': st.usedToday, 'b': st.plan.daily}), style: TextStyle(color: context.sub)),
+              Text(tr('usage_month', {'a': st.usedMonth, 'b': st.plan.monthly}), style: TextStyle(color: context.sub)),
+              if (st.apiKey.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                TonalButton(label: tr('test_conn'), icon: Icons.wifi_tethering_rounded, color: okColor, onTap: _test),
+              ],
+            ]),
+          )
+        else
         SoftCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SectionTitle(tr('provider'), icon: Icons.smart_toy_outlined),
@@ -226,6 +251,39 @@ class _SettingsPageState extends State<SettingsPage> {
       ]),
     );
   }
+}
+
+Widget _notifyCardFor(BuildContext context, AppState st) {
+    final on = st.s('notify') != '0';
+    final hour = int.tryParse(st.s('notifyHour')) ?? 20;
+    return SoftCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SectionTitle(tr('reminders'), icon: Icons.notifications_active_outlined),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('reminders_on')),
+          subtitle: Text(tr('reminders_sub'), style: TextStyle(color: context.sub, fontSize: 12.5)),
+          value: on,
+          onChanged: (v) async {
+            st.set('notify', v ? '1' : '0');
+            if (v) await Notify.requestPermission();
+            await Notify.reschedule(st);
+          },
+        ),
+        if (on) ...[
+          Text(tr('reminder_time'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          ChoiceWrap<int>(
+            options: [for (final h in [16, 18, 19, 20, 21, 22]) (h, '${h > 12 ? h - 12 : h}:00 ${tr('pm')}')],
+            selected: {hour},
+            onTap: (v) async {
+              st.set('notifyHour', '$v');
+              await Notify.reschedule(st);
+            },
+          ),
+        ],
+      ]),
+    );
 }
 
 class PlansPage extends StatelessWidget {

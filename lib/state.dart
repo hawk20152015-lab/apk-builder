@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'config.dart';
 import 'i18n.dart';
 
 String newId() => '${DateTime.now().microsecondsSinceEpoch}${Random().nextInt(9999)}';
@@ -300,6 +301,14 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic> trCache = {};
   Map<String, int> usage = {};
   Map<String, num> cost = {'tin': 0, 'tout': 0, 'usd': 0, 'ops': 0};
+  List<Map<String, dynamic>> cards = []; // spaced-repetition flashcards
+  Map<String, int> activity = {}; // day -> actions (study streak)
+  Map<String, dynamic> bank = {}; // cached ministerial questions "stage|subject" -> list
+  Set<String> deleted = {}; // ids deleted locally (kept so sync does not bring them back)
+
+  /// Hooks set by cloud.dart (keeps this file free of server code).
+  static void Function()? onChanged;
+  static Future<void> Function()? onUsage;
 
   late Directory dir;
   File? _file;
@@ -321,6 +330,7 @@ class AppState extends ChangeNotifier {
         trCache = asMap(j['tr']);
         asMap(j['usage']).forEach((k, v) => usage[k] = (v as num).toInt());
         asMap(j['cost']).forEach((k, v) => cost[k] = v as num);
+        _applyExtra(j);
       }
     } catch (_) {}
     applyLang();
@@ -328,10 +338,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void save() {
-    _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 300), () async {
-      final data = jsonEncode({
+  /// Everything that belongs to the student (used for the local file and for sync).
+  Map<String, dynamic> toJson() => {
         'settings': settings,
         'subjects': subjects.map((e) => e.toJson()).toList(),
         'lectures': lectures.map((e) => e.toJson()).toList(),
@@ -341,11 +349,63 @@ class AppState extends ChangeNotifier {
         'tr': trCache,
         'usage': usage,
         'cost': cost,
-      });
+        'cards': cards,
+        'activity': activity,
+        'bank': bank,
+        'deleted': deleted.toList(),
+      };
+
+  void _applyExtra(Map<String, dynamic> j) {
+    cards = asMapList(j['cards']);
+    activity = {};
+    asMap(j['activity']).forEach((k, v) => activity[k] = (v as num).toInt());
+    bank = asMap(j['bank']);
+    deleted = asStrList(j['deleted']).toSet();
+  }
+
+  void save() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 300), () async {
+      final data = jsonEncode(toJson());
       try {
         await _file?.writeAsString(data);
       } catch (_) {}
+      onChanged?.call();
     });
+  }
+
+  /// Merge data coming from the server with what is on this phone (union by id, phone wins).
+  void mergeRemote(Map<String, dynamic> r) {
+    deleted.addAll(asStrList(r['deleted']));
+    List<T> merge<T>(List<T> local, List<Map<String, dynamic>> remote, T Function(Map<String, dynamic>) from,
+        String Function(T) idOf) {
+      final ids = local.map(idOf).toSet();
+      final out = [...local];
+      for (final m in remote) {
+        final x = from(m);
+        final id = idOf(x);
+        if (!ids.contains(id) && !deleted.contains(id)) out.add(x);
+      }
+      out.removeWhere((x) => deleted.contains(idOf(x)));
+      return out;
+    }
+
+    subjects = merge(subjects, asMapList(r['subjects']), Subject.fromJson, (x) => x.id);
+    lectures = merge(lectures, asMapList(r['lectures']), Lecture.fromJson, (x) => x.id);
+    exams = merge(exams, asMapList(r['exams']), Exam.fromJson, (x) => x.id);
+    attempts = merge(attempts, asMapList(r['attempts']), Attempt.fromJson, (x) => x.id);
+    tasks = merge(tasks, asMapList(r['tasks']), StudyTask.fromJson, (x) => x.id);
+    cards = merge<Map<String, dynamic>>(cards, asMapList(r['cards']), (m) => m, (x) => '${x['id']}');
+    asMap(r['activity']).forEach((k, v) => activity[k] = max(activity[k] ?? 0, (v as num).toInt()));
+    asMap(r['usage']).forEach((k, v) => usage[k] = max(usage[k] ?? 0, (v as num).toInt()));
+    asMap(r['tr']).forEach((k, v) => trCache.putIfAbsent(k, () => v));
+    asMap(r['bank']).forEach((k, v) => bank.putIfAbsent(k, () => v));
+    final rs = asMap(r['settings']);
+    for (final k in ['stage', 'grade', 'branch', 'college', 'onboarded', 'school', 'teacher', 'trLang', 'theme', 'lang']) {
+      if ((settings[k] == null || '${settings[k]}'.isEmpty) && rs[k] != null) settings[k] = rs[k];
+    }
+    applyLang();
+    touch();
   }
 
   void touch() {
@@ -375,26 +435,52 @@ class AppState extends ChangeNotifier {
   ThemeMode get themeMode =>
       s('theme') == 'dark' ? ThemeMode.dark : (s('theme') == 'light' ? ThemeMode.light : ThemeMode.system);
 
-  String get provider => s('provider');
-  String get apiKey => provider == 'gemini' ? s('geminiKey') : s('claudeKey');
-  String get model => provider == 'gemini' ? s('geminiModel') : s('claudeModel');
-  String get cheapModel => provider == 'gemini' ? s('geminiModel') : 'claude-haiku-5-5';
+  /// Server-managed settings (AI key, plan limits) — filled after login.
+  Map<String, dynamic> get cloud => asMap(settings['cloud']);
+  bool get managed => cloudEnabled;
+
+  String get provider => managed ? ('${cloud['provider'] ?? 'gemini'}' == 'claude' ? 'claude' : 'gemini') : s('provider');
+  String get apiKey => managed ? '${cloud['key'] ?? ''}' : (provider == 'gemini' ? s('geminiKey') : s('claudeKey'));
+  String get model {
+    if (managed) {
+      final m = '${cloud['model'] ?? ''}';
+      return m.isNotEmpty ? m : (provider == 'gemini' ? 'gemini-3.5-flash-lite' : 'claude-haiku-5-5');
+    }
+    return provider == 'gemini' ? s('geminiModel') : s('claudeModel');
+  }
+
+  String get cheapModel => provider == 'gemini' ? model : 'claude-haiku-5-5';
 
   // ---------- quota
-  PlanInfo get plan => plans.firstWhere((p) => p.key == s('plan'), orElse: () => plans.first);
-  int get usedToday => usage[dayKey(DateTime.now())] ?? 0;
+  PlanInfo get plan {
+    final base = plans.firstWhere((p) => p.key == s('plan'), orElse: () => plans.first);
+    final c = cloud;
+    if (managed && c['daily'] is num && c['monthly'] is num) {
+      final key = '${c['plan'] ?? base.key}';
+      return PlanInfo(key, base.price, (c['monthly'] as num).toInt(), (c['daily'] as num).toInt());
+    }
+    return base;
+  }
+
+  bool get _cloudFresh => managed && '${cloud['day'] ?? ''}' == dayKey(DateTime.now());
+  int get usedToday {
+    final local = usage[dayKey(DateTime.now())] ?? 0;
+    return _cloudFresh ? max(local, ((cloud['used_day'] ?? 0) as num).toInt()) : local;
+  }
+
   int get usedMonth {
     final prefix = dayKey(DateTime.now()).substring(0, 7);
     var n = 0;
     usage.forEach((k, v) {
       if (k.startsWith(prefix)) n += v;
     });
+    if (managed && '${cloud['day'] ?? ''}'.startsWith(prefix)) n = max(n, ((cloud['used_month'] ?? 0) as num).toInt());
     return n;
   }
 
   /// Returns an error message if the user cannot run an AI action now.
   String? quotaError() {
-    if (apiKey.trim().isEmpty) return tr('need_key');
+    if (apiKey.trim().isEmpty) return managed ? tr('service_off') : tr('need_key');
     if (usedMonth >= plan.monthly) return tr('quota_month', {'n': plan.monthly});
     if (usedToday >= plan.daily) return tr('quota_day', {'n': plan.daily});
     return null;
@@ -404,7 +490,86 @@ class AppState extends ChangeNotifier {
     final k = dayKey(DateTime.now());
     usage[k] = (usage[k] ?? 0) + 1;
     cost['ops'] = (cost['ops'] ?? 0) + 1;
+    markActive(save: false);
     touch();
+    onUsage?.call();
+  }
+
+  // ---------- streak
+  void markActive({bool save = true}) {
+    final k = dayKey(DateTime.now());
+    activity[k] = (activity[k] ?? 0) + 1;
+    if (save) touch();
+  }
+
+  int get streak {
+    var d = dateOnly(DateTime.now());
+    if ((activity[dayKey(d)] ?? 0) == 0) d = d.subtract(const Duration(days: 1));
+    var n = 0;
+    while ((activity[dayKey(d)] ?? 0) > 0) {
+      n++;
+      d = d.subtract(const Duration(days: 1));
+    }
+    return n;
+  }
+
+  bool get activeToday => (activity[dayKey(DateTime.now())] ?? 0) > 0;
+
+  // ---------- flashcards (SM-2)
+  List<Map<String, dynamic>> dueCards({String? subjectId, String? lectureId}) {
+    final today = dayKey(DateTime.now());
+    return cards
+        .where((c) =>
+            '${c['due'] ?? ''}'.compareTo(today) <= 0 &&
+            (subjectId == null || c['subj'] == subjectId) &&
+            (lectureId == null || c['lec'] == lectureId))
+        .toList();
+  }
+
+  /// quality: 0 forgot, 3 hard, 4 good, 5 easy
+  void reviewCard(Map<String, dynamic> c, int quality) {
+    var ef = ((c['ef'] ?? 2.5) as num).toDouble();
+    var reps = ((c['reps'] ?? 0) as num).toInt();
+    var iv = ((c['iv'] ?? 0) as num).toInt();
+    if (quality < 3) {
+      reps = 0;
+      iv = 0; // see it again today
+    } else {
+      reps++;
+      iv = reps == 1 ? 1 : (reps == 2 ? 3 : (iv * ef).round());
+      if (quality == 5) iv = (iv * 1.3).round() + 1;
+    }
+    ef = max(1.3, ef + 0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
+    c['ef'] = double.parse(ef.toStringAsFixed(2));
+    c['reps'] = reps;
+    c['iv'] = iv;
+    c['due'] = dayKey(DateTime.now().add(Duration(days: iv)));
+    c['seen'] = ((c['seen'] ?? 0) as num).toInt() + 1;
+    markActive(save: false);
+    touch();
+  }
+
+  int addCards(String subjectId, String lectureId, List<(String, String)> items) {
+    final have = cards.where((c) => c['lec'] == lectureId).map((c) => '${c['front']}'.trim()).toSet();
+    var n = 0;
+    for (final it in items) {
+      if (it.$1.trim().isEmpty || it.$2.trim().isEmpty || have.contains(it.$1.trim())) continue;
+      cards.add({
+        'id': newId(),
+        'subj': subjectId,
+        'lec': lectureId,
+        'front': it.$1.trim(),
+        'back': it.$2.trim(),
+        'ef': 2.5,
+        'reps': 0,
+        'iv': 0,
+        'due': dayKey(DateTime.now()),
+      });
+      have.add(it.$1.trim());
+      n++;
+    }
+    touch();
+    return n;
   }
 
   void addCost(String model, int tin, int tout) {
@@ -468,6 +633,11 @@ class AppState extends ChangeNotifier {
 
   void deleteSubject(Subject s) {
     subjects.remove(s);
+    deleted.add(s.id);
+    deleted.addAll(lectures.where((l) => l.subjectId == s.id).map((l) => l.id));
+    deleted.addAll(exams.where((e) => e.subjectId == s.id).map((e) => e.id));
+    deleted.addAll(cards.where((c) => c['subj'] == s.id).map((c) => '${c['id']}'));
+    cards.removeWhere((c) => c['subj'] == s.id);
     final lecIds = lectures.where((l) => l.subjectId == s.id).map((l) => l.id).toSet();
     lectures.removeWhere((l) => lecIds.contains(l.id));
     exams.removeWhere((e) => e.subjectId == s.id);
@@ -478,12 +648,19 @@ class AppState extends ChangeNotifier {
 
   void deleteLecture(Lecture l) {
     lectures.remove(l);
+    deleted.add(l.id);
+    deleted.addAll(exams.where((e) => e.lectureId == l.id).map((e) => e.id));
+    for (final c in cards.where((c) => c['lec'] == l.id)) {
+      deleted.add('${c['id']}');
+    }
+    cards.removeWhere((c) => c['lec'] == l.id);
     exams.removeWhere((e) => e.lectureId == l.id);
     touch();
   }
 
   void deleteExam(Exam e) {
     exams.remove(e);
+    deleted.add(e.id);
     attempts.removeWhere((a) => a.examId == e.id);
     touch();
   }

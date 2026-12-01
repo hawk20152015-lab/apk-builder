@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ai.dart';
+import 'cards.dart';
+import 'chat.dart';
 import 'diagrams.dart';
 import 'i18n.dart';
 import 'quiz.dart';
@@ -257,7 +259,7 @@ class LecturePage extends StatelessWidget {
     final s = st.subject(l.subjectId);
     final color = subjectColor(s?.color ?? 0);
     return DefaultTabController(
-      length: 5,
+      length: 7,
       child: Scaffold(
         appBar: AppBar(
           title: Text('${l.analysis['title'] ?? l.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -287,6 +289,8 @@ class LecturePage extends StatelessWidget {
               Tab(text: tr('tab_visuals')),
               Tab(text: tr('tab_terms')),
               Tab(text: tr('tab_quiz')),
+              Tab(text: tr('tab_cards')),
+              Tab(text: tr('tab_ask')),
             ],
           ),
         ),
@@ -296,6 +300,8 @@ class LecturePage extends StatelessWidget {
           _VisualsTab(lecture: l),
           _TermsTab(lecture: l),
           _QuizTab(lecture: l, color: color),
+          CardsTab(lecture: l),
+          AskTab(lecture: l),
         ]),
       ),
     );

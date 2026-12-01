@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'cloud.dart';
 import 'config.dart';
 import 'i18n.dart';
 import 'state.dart';
@@ -126,6 +128,7 @@ class _AuthGateState extends State<AuthGate> {
       st.settings['plan'] = '${p['plan'] ?? 'free'}';
       st.touch();
       if (mounted) setState(() => phase = 'ok');
+      unawaited(Cloud.start(st));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -563,13 +566,31 @@ class AccountCard extends StatelessWidget {
           if (exp != null) Tag('${tr('expires')} ${exp.year}/${exp.month}/${exp.day}', color: warnColor, icon: Icons.event_outlined),
         ]),
         const SizedBox(height: 12),
+        Text(
+            st.s('syncedAt').isEmpty
+                ? tr('sync_never')
+                : tr('sync_last', {'t': _fmtSync(st.s('syncedAt'))}),
+            style: TextStyle(color: context.sub, fontSize: 12.5)),
+        const SizedBox(height: 8),
+        TonalButton(
+          label: tr('sync_now'),
+          icon: Icons.cloud_sync_outlined,
+          onTap: () async {
+            final ok = await runBusy<bool>(context, tr('syncing'), (_) => Cloud.syncNow());
+            if (context.mounted) toast(context, ok == true ? tr('synced') : tr('err_network'));
+          },
+        ),
+        const SizedBox(height: 8),
         TonalButton(
           label: tr('logout'),
           icon: Icons.logout_rounded,
           color: badColor,
           onTap: () async {
             if (await confirm(context, tr('logout'), tr('logout_q'), yes: tr('logout'), danger: true)) {
+              await Cloud.push();
+              Cloud.stop();
               st.settings.remove('account');
+              st.settings.remove('cloud');
               st.touch();
               await sb.auth.signOut();
             }
@@ -578,4 +599,10 @@ class AccountCard extends StatelessWidget {
       ]),
     );
   }
+}
+
+String _fmtSync(String iso) {
+  final d = DateTime.tryParse(iso)?.toLocal();
+  if (d == null) return iso;
+  return '${d.year}/${d.month}/${d.day} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }

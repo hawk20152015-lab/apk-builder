@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'bank.dart';
+import 'cards.dart';
 import 'i18n.dart';
 import 'lecture.dart';
 import 'onboarding.dart';
@@ -201,6 +203,20 @@ class SubjectPage extends StatelessWidget {
               foregroundColor: Colors.white,
               backgroundColor: color,
               actions: [
+                IconButton(
+                    tooltip: tr('bank'),
+                    icon: const Icon(Icons.account_balance_outlined),
+                    onPressed: () => openBank(context, s)),
+                IconButton(
+                    tooltip: tr('cards'),
+                    icon: const Icon(Icons.style_outlined),
+                    onPressed: () {
+                      if (!st.cards.any((c) => c['subj'] == s.id)) {
+                        toast(context, tr('no_cards'));
+                        return;
+                      }
+                      openReview(context, subjectId: s.id, all: st.dueCards(subjectId: s.id).isEmpty);
+                    }),
                 IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () => editSubject(context, subject: s)),
                 IconButton(
                   icon: const Icon(Icons.delete_outline),

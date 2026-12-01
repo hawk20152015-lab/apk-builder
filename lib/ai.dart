@@ -446,3 +446,38 @@ ${langRule(lang)}
   }
   return j;
 }
+
+// ------------------------------------------------------------------ flashcards & ask
+Future<List<(String, String)>> makeFlashcards(Ai ai, String context, String lang, int count) async {
+  final prompt = '''حوّل محتوى المحاضرة التالي إلى $count بطاقة حفظ للمراجعة بالتكرار المتباعد.
+- الوجه الأمامي: سؤال قصير ومباشر أو مصطلح أو "ما هو/عرّف/علّل/ما الفرق بين".
+- الوجه الخلفي: إجابة مختصرة دقيقة (سطر إلى ثلاثة أسطر) مأخوذة من المحتوى فقط.
+- غطِّ أهم الأفكار والتعاريف والقوانين، ولا تكرر.
+${langRule(lang)}
+الشكل: {"cards":[{"front":"...","back":"..."}]}
+المحتوى:
+$context''';
+  final j = await ai.json([AiPart.text(prompt)], system: _system, maxTokens: 800 + count * 160);
+  return asMapList(j['cards'])
+      .map((c) => ('${c['front'] ?? ''}'.trim(), '${c['back'] ?? ''}'.trim()))
+      .where((c) => c.$1.isNotEmpty && c.$2.isNotEmpty)
+      .toList();
+}
+
+/// Answers a student question using only the lecture content (tutor style).
+Future<String> askLecture(Ai ai, List<AiPart> parts, List<Map<String, dynamic>> history, String question) async {
+  final h = StringBuffer();
+  final recent = history.length > 8 ? history.sublist(history.length - 8) : history;
+  for (final m in recent) {
+    h.writeln(m['role'] == 'user' ? 'الطالب: ${m['text']}' : 'المدرّس: ${m['text']}');
+  }
+  const system = 'أنت مدرّس خصوصي صبور يشرح للطالب من محتوى المحاضرة المرفقة فقط. '
+      'اشرح بوضوح وبخطوات وأمثلة قصيرة عند الحاجة، واستخدم نفس لغة سؤال الطالب. '
+      'إذا كان السؤال غير موجود في المحاضرة فقل ذلك بصراحة ثم أعطِ توضيحاً عاماً مختصراً مع التنبيه أنه من خارج المحاضرة. '
+      'لا تستخدم JSON. اكتب نصاً عادياً منسقاً بسطور قصيرة ونقاط.';
+  final prompt = '''${h.isEmpty ? '' : 'المحادثة السابقة:\n$h\n'}سؤال الطالب الآن: $question''';
+  final r = await ai.call([...parts, AiPart.text(prompt)], system: system, maxTokens: 1800, timeoutSec: 180);
+  final t = r.text.trim();
+  if (t.isEmpty) throw AiError(_m('لم يصل رد، حاول مرة أخرى', 'No answer, try again'));
+  return t;
+}

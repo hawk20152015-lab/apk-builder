@@ -45,11 +45,20 @@ jobs:
             rm -f test/widget_test.dart
           fi
 
-      - name: Patch AndroidManifest (internet, name)
+      - name: Restore signing key from secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          M=android/app/src/main/AndroidManifest.xml
-          grep -q 'android.permission.INTERNET' $M || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' $M
-          sed -i 's#android:label="[^"]*"#android:label="اختبرني"#' $M
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p keys && echo "$KEYSTORE_B64" | base64 -d > keys/ikhtabirni.jks && echo "signing key restored"
+          else
+            echo "No KEYSTORE_B64 secret - build will use a temporary key"
+          fi
+
+      - name: Patch Android project (signing, notifications, desugaring)
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: python3 tool/patch_android.py
 
       - name: App icon
         run: |
@@ -68,16 +77,18 @@ jobs:
 
       - name: Build APK
         shell: bash
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
           set -o pipefail
-          flutter build apk --release --split-per-abi 2>&1 | tee build.log
+          flutter build apk --release --split-per-abi --build-number=$((100 + ${{ github.run_number }})) 2>&1 | tee build.log
 
       - name: Publish APK to Releases
         if: success()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ikhtabirni-v3-${{ github.run_number }}
-          name: "Ikhtabirni 3.0 - build ${{ github.run_number }}"
+          name: "Ikhtabirni 3.3 - build ${{ github.run_number }}"
           target_commitish: ${{ github.sha }}
           files: build/app/outputs/flutter-apk/*.apk
 

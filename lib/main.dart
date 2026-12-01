@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'auth.dart';
+import 'bank.dart';
+import 'cards.dart';
 import 'config.dart';
 import 'i18n.dart';
 import 'lecture.dart';
+import 'notify.dart';
 import 'onboarding.dart';
 import 'settings.dart';
 import 'state.dart';
@@ -14,7 +17,7 @@ import 'study.dart';
 import 'subjects.dart';
 import 'ui.dart';
 
-const appVersion = '3.2.0';
+const appVersion = '3.3.0';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -87,8 +90,37 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _notify());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.paused) _notify();
+  }
+
+  Future<void> _notify() async {
+    if (!mounted) return;
+    final st = AppScope.read(context);
+    if (st.s('notifyAsked') != '1') {
+      st.settings['notifyAsked'] = '1';
+      st.save();
+      await Notify.requestPermission();
+    }
+    await Notify.reschedule(st);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -191,8 +223,12 @@ class HomePage extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(tr('tagline'), style: const TextStyle(color: Colors.white70, fontSize: 13.5)),
                 const SizedBox(height: 12),
-                Tag('${tr('plan_badge', {'p': tr('plan_${p.key}')})} • ${tr('trial')}',
-                    color: Colors.white, icon: Icons.workspace_premium_outlined),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  Tag(tr('plan_badge', {'p': '${st.cloud['plan_name'] ?? tr('plan_${p.key}')}'}),
+                      color: Colors.white, icon: Icons.workspace_premium_outlined),
+                  Tag(tr('streak_n', {'n': st.streak}),
+                      color: st.activeToday ? const Color(0xFFFFD166) : Colors.white, icon: Icons.local_fire_department_rounded),
+                ]),
               ]),
             ),
             Ring(
@@ -213,16 +249,30 @@ class HomePage extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
         sliver: SliverList(
           delegate: SliverChildListDelegate([
+            if ('${st.cloud['announce'] ?? ''}'.trim().isNotEmpty)
+              FadeIn(
+                child: SoftCard(
+                  gradient: Grad.gold,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  child: Row(children: [
+                    const Icon(Icons.campaign_rounded, color: Colors.white),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('${st.cloud['announce']}', style: const TextStyle(color: Colors.white, height: 1.5))),
+                  ]),
+                ),
+              ),
             if (st.apiKey.trim().isEmpty)
               FadeIn(
                 child: SoftCard(
                   color: warnColor.withValues(alpha: 0.12),
-                  onTap: () => onTab(3),
+                  onTap: st.managed ? null : () => onTab(3),
                   margin: const EdgeInsets.only(bottom: 14),
                   child: Row(children: [
                     const Icon(Icons.key_rounded, color: warnColor),
                     const SizedBox(width: 10),
-                    Expanded(child: Text(tr('no_key_warn'), style: const TextStyle(color: warnColor, height: 1.4))),
+                    Expanded(
+                        child: Text(st.managed ? tr('service_off') : tr('no_key_warn'),
+                            style: const TextStyle(color: warnColor, height: 1.4))),
                   ]),
                 ),
               ),
@@ -239,6 +289,10 @@ class HomePage extends StatelessWidget {
                     () => _pickSubjectThen(context, (s) => openNightReview(context, s))),
                 _QuickItem(Icons.insights_outlined, tr('q_eval'), tr('q_eval_sub'), subjectColors[1],
                     () => _pickSubjectThen(context, (s) => openEvaluation(context, s))),
+                _QuickItem(Icons.style_rounded, tr('q_cards'), tr('q_cards_sub', {'n': st.dueCards().length}), subjectColors[5],
+                    () => st.cards.isEmpty ? toast(context, tr('no_cards')) : openReview(context, all: st.dueCards().isEmpty)),
+                _QuickItem(Icons.account_balance_rounded, tr('q_bank'), tr('q_bank_sub'), subjectColors[4],
+                    () => _pickSubjectThen(context, (s) => openBank(context, s))),
               ];
               return GridView.count(
                 crossAxisCount: cols,
@@ -393,7 +447,11 @@ class TaskTile extends StatelessWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
           onChanged: (v) {
             task.done = v == true;
-            st.touch();
+            if (task.done) {
+              st.markActive();
+            } else {
+              st.touch();
+            }
           },
         ),
       ]),

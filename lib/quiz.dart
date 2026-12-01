@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'cloud.dart';
+
 import 'ai.dart';
 import 'export.dart';
 import 'grading.dart';
@@ -354,7 +356,7 @@ class _QuizPageState extends State<QuizPage> {
     );
     _fillChapters(att);
     st.attempts.add(att);
-    st.touch();
+    st.markActive();
     Navigator.of(context).pushReplacement(MaterialPageRoute(
         builder: (_) => ResultPage(exam: widget.exam, qs: qs, answers: answers, results: results, attempt: att)));
   }
@@ -370,6 +372,12 @@ class _QuizPageState extends State<QuizPage> {
       v[1]++;
       att.chapters[key] = v;
     }
+  }
+
+  void _report(Map<String, dynamic> q) {
+    final st = AppScope.read(context);
+    reportQuestion(context, q,
+        subject: st.subject(widget.exam.subjectId)?.name ?? '', source: '${widget.exam.title} (${widget.exam.kind})');
   }
 
   Future<bool> _confirmLeave() async {
@@ -453,6 +461,7 @@ class _QuizPageState extends State<QuizPage> {
                   _tool(flags[i] ? Icons.flag_rounded : Icons.outlined_flag_rounded, tr('flag'), flags[i],
                       () => setState(() => flags[i] = !flags[i])),
                   _tool(Icons.grid_view_rounded, tr('questions'), false, _palette),
+                  _tool(Icons.report_gmailerrorred_rounded, tr('report'), false, () => _report(q)),
                 ]),
               ),
             ]),
@@ -886,6 +895,14 @@ class _ResultPageState extends State<ResultPage> {
           Icon(r == true ? Icons.check_circle_rounded : (r == null ? Icons.help_rounded : Icons.cancel_rounded), color: c),
           const SizedBox(width: 8),
           Expanded(child: Text('${k + 1}. ${q['q']}', style: const TextStyle(fontWeight: FontWeight.w800, height: 1.5))),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: tr('report'),
+            icon: Icon(Icons.report_gmailerrorred_rounded, color: context.sub, size: 20),
+            onPressed: () => reportQuestion(context, q,
+                subject: AppScope.read(context).subject(widget.exam.subjectId)?.name ?? '',
+                source: '${widget.exam.title} (${widget.exam.kind})'),
+          ),
         ]),
         const SizedBox(height: 8),
         Text(tr('your_answer') + ua, style: TextStyle(color: c, height: 1.5)),
