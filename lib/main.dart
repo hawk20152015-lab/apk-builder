@@ -3,18 +3,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'auth.dart';
+import 'config.dart';
 import 'i18n.dart';
 import 'lecture.dart';
+import 'onboarding.dart';
 import 'settings.dart';
 import 'state.dart';
 import 'study.dart';
 import 'subjects.dart';
 import 'ui.dart';
 
-const appVersion = '3.0.0';
+const appVersion = '3.1.0';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await initCloud();
+  } catch (_) {}
   final state = AppState();
   runApp(AppScope(state: state, child: const IkhtabirniApp()));
   state.load();
@@ -39,8 +45,28 @@ class IkhtabirniApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: st.loaded ? const Shell() : const _Splash(),
+      home: !st.loaded
+          ? const _Splash()
+          : (cloudEnabled ? const AuthGate(child: _Start()) : const _Start()),
     );
+  }
+}
+
+/// Shows the stage picker on first run, then the main shell.
+class _Start extends StatefulWidget {
+  const _Start();
+  @override
+  State<_Start> createState() => _StartState();
+}
+
+class _StartState extends State<_Start> {
+  @override
+  Widget build(BuildContext context) {
+    final st = AppScope.of(context);
+    if (st.s('onboarded') != '1' && st.subjects.isEmpty) {
+      return StageSetupPage(firstRun: true, onDone: () => setState(() {}));
+    }
+    return const Shell();
   }
 }
 

@@ -375,34 +375,53 @@ class _SummaryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppScope.of(context);
     final a = lecture.analysis;
-    if (a.isEmpty) return EmptyState(icon: Icons.summarize_outlined, text: tr('not_analyzed'));
     final ch = lecture.chapters;
+    final notes = asMapList(a['notes']);
     return ListView(padding: const EdgeInsets.all(16), children: [
-      FadeIn(
-        child: SoftCard(
-          gradient: gradOf(color),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${a['title'] ?? lecture.title}',
-                style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 6, children: [
-              Tag(tr('n_chapters', {'n': ch.length}), color: Colors.white, icon: Icons.segment_rounded),
-              Tag('${lecture.glossary.length} ${tr('terms')}', color: Colors.white, icon: Icons.translate_rounded),
+      if (a.isNotEmpty && '${a['summary'] ?? ''}'.isNotEmpty) ...[
+        FadeIn(
+          child: SoftCard(
+            gradient: gradOf(color),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${a['title'] ?? lecture.title}',
+                  style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                Tag(tr('n_chapters', {'n': ch.length}), color: Colors.white, icon: Icons.segment_rounded),
+                Tag('${lecture.glossary.length} ${tr('terms')}', color: Colors.white, icon: Icons.translate_rounded),
+              ]),
             ]),
-          ]),
+          ),
         ),
+        const SizedBox(height: 14),
+      ],
+      GradButton(
+        label: tr('scoped_summary'),
+        icon: Icons.content_cut_rounded,
+        gradient: Grad.fresh,
+        onTap: () => showScopedSummary(context, lecture),
       ),
+      const SizedBox(height: 6),
+      Text(tr('scoped_summary_sub'), textAlign: TextAlign.center, style: TextStyle(color: context.sub, fontSize: 12.5)),
       const SizedBox(height: 14),
-      FadeIn(
-        index: 1,
-        child: SoftCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SectionTitle(tr('overview'), icon: Icons.lightbulb_outline_rounded, color: color),
-            TranslatableText(text: '${a['summary'] ?? ''}', cacheKey: '${lecture.id}:summary'),
-          ]),
+      if (notes.isNotEmpty) ...[
+        SectionTitle(tr('my_summaries'), icon: Icons.bookmark_rounded, color: const Color(0xFF14B8A6)),
+        for (var i = 0; i < notes.length; i++) FadeIn(index: i, child: _NoteCard(lecture: lecture, index: i, note: notes[i])),
+        const SizedBox(height: 8),
+      ],
+      if (a.isNotEmpty && '${a['summary'] ?? ''}'.isNotEmpty)
+        FadeIn(
+          index: 1,
+          child: SoftCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SectionTitle(tr('overview'), icon: Icons.lightbulb_outline_rounded, color: color),
+              TranslatableText(text: '${a['summary'] ?? ''}', cacheKey: '${lecture.id}:summary'),
+            ]),
+          ),
         ),
-      ),
+      if (a.isEmpty && notes.isEmpty) EmptyState(icon: Icons.summarize_outlined, text: tr('not_analyzed')),
       const SizedBox(height: 14),
       for (var i = 0; i < ch.length; i++)
         FadeIn(
@@ -422,6 +441,185 @@ class _SummaryTab extends StatelessWidget {
         ),
     ]);
   }
+}
+
+class _NoteCard extends StatelessWidget {
+  final Lecture lecture;
+  final int index;
+  final Map<String, dynamic> note;
+  const _NoteCard({required this.lecture, required this.index, required this.note});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = asMap(note['data']);
+    final defs = asMapList(d['definitions']);
+    return SoftCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.zero,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          leading: const Icon(Icons.bookmark_rounded, color: Color(0xFF14B8A6)),
+          title: Text('${d['title'] ?? note['scope'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text('${note['scope'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.sub, fontSize: 12)),
+          children: [
+            if ('${d['summary'] ?? ''}'.isNotEmpty)
+              TranslatableText(text: '${d['summary']}', cacheKey: '${lecture.id}:note:${note['id']}'),
+            if (asStrList(d['points']).isNotEmpty) BulletList(asStrList(d['points']), icon: Icons.check_circle_rounded, color: const Color(0xFF14B8A6)),
+            for (final x in defs)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text.rich(TextSpan(children: [
+                  TextSpan(text: '${x['term'] ?? ''}: ', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF3B82F6))),
+                  TextSpan(text: '${x['def'] ?? ''}'),
+                ]), style: const TextStyle(height: 1.5)),
+              ),
+            if (asStrList(d['formulas']).isNotEmpty) ...[
+              const SizedBox(height: 6),
+              BulletList(asStrList(d['formulas']), icon: Icons.functions_rounded, color: const Color(0xFFEC4899)),
+            ],
+            if (asStrList(d['tips']).isNotEmpty) BulletList(asStrList(d['tips']), icon: Icons.lightbulb_rounded, color: warnColor),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                onPressed: () {
+                  final st = AppScope.read(context);
+                  final list = asMapList(lecture.analysis['notes']);
+                  if (index < list.length) list.removeAt(index);
+                  lecture.analysis['notes'] = list;
+                  st.touch();
+                },
+                icon: const Icon(Icons.delete_outline, color: badColor, size: 18),
+                label: Text(tr('delete'), style: const TextStyle(color: badColor)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showScopedSummary(BuildContext context, Lecture lecture) async {
+  final st = AppScope.read(context);
+  final titles = lecture.chapters.map((c) => '${c['title'] ?? ''}').toList();
+  final pdfs = lecture.sources.where((s) => s.kind == 'pdf').toList();
+  var mode = titles.isNotEmpty ? 'chapters' : (pdfs.isNotEmpty ? 'pages' : 'topic');
+  final chosen = <int>{};
+  var length = 'medium';
+  var lang = lecture.lang;
+  final topic = TextEditingController();
+  final from = TextEditingController(text: pdfs.isEmpty ? '1' : '${pdfs.first.start}');
+  final to = TextEditingController(text: pdfs.isEmpty ? '1' : '${pdfs.first.end}');
+  final go = await sheet<bool>(
+      context,
+      (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(tr('scoped_summary'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            ChoiceWrap<String>(
+              options: [
+                if (titles.isNotEmpty) ('chapters', tr('by_chapters')),
+                if (pdfs.isNotEmpty) ('pages', tr('by_pages')),
+                ('topic', tr('by_topic')),
+              ],
+              selected: {mode},
+              onTap: (v) => set(() => mode = v),
+            ),
+            const SizedBox(height: 14),
+            if (mode == 'chapters') ...[
+              for (var i = 0; i < titles.length; i++)
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: chosen.contains(i),
+                  title: Text('${i + 1}. ${titles[i]}'),
+                  onChanged: (v) => set(() => v == true ? chosen.add(i) : chosen.remove(i)),
+                ),
+            ],
+            if (mode == 'pages') ...[
+              Text('${pdfs.first.name} — ${tr('pages_sel', {'a': 1, 'b': pdfs.first.pages, 'n': pdfs.first.pages})}',
+                  style: TextStyle(color: c.sub, fontSize: 12.5)),
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(child: TextField(controller: from, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('from')))),
+                const SizedBox(width: 12),
+                Expanded(child: TextField(controller: to, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('to')))),
+              ]),
+              const SizedBox(height: 6),
+              Text(tr('semester_hint'), style: TextStyle(color: c.sub, fontSize: 12)),
+            ],
+            if (mode == 'topic')
+              TextField(
+                controller: topic,
+                minLines: 1,
+                maxLines: 3,
+                decoration: InputDecoration(hintText: tr('topic_hint'), prefixIcon: const Icon(Icons.search_rounded)),
+              ),
+            const SizedBox(height: 14),
+            Text(tr('summary_length'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            ChoiceWrap<String>(
+              options: [('short', tr('len_short')), ('medium', tr('len_medium')), ('long', tr('len_long'))],
+              selected: {length},
+              onTap: (v) => set(() => length = v),
+            ),
+            const SizedBox(height: 14),
+            Text(tr('out_lang'), style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            ChoiceWrap<String>(
+              options: [('auto', tr('like_lecture')), ('ar', tr('arabic')), ('en', tr('english'))],
+              selected: {lang},
+              onTap: (v) => set(() => lang = v),
+            ),
+            const SizedBox(height: 18),
+            GradButton(label: tr('summarize'), icon: Icons.auto_awesome, gradient: Grad.fresh, onTap: () => Navigator.pop(c, true)),
+          ]));
+  if (go != true || !context.mounted) return;
+  String scope;
+  List<SourceFile> srcs = lecture.sources;
+  if (mode == 'chapters') {
+    if (chosen.isEmpty) {
+      toast(context, tr('pick_something'));
+      return;
+    }
+    final list = chosen.toList()..sort();
+    scope = '${tr('tab_chapters')}: ${list.map((i) => titles[i]).join('، ')}';
+  } else if (mode == 'pages') {
+    final p = pdfs.first;
+    var a = (int.tryParse(from.text) ?? 1).clamp(1, p.pages).toInt();
+    var b = (int.tryParse(to.text) ?? p.pages).clamp(1, p.pages).toInt();
+    if (a > b) {
+      final t = a;
+      a = b;
+      b = t;
+    }
+    scope = '${tr('page_range')} $a–$b (${p.name})';
+    srcs = [SourceFile(name: p.name, kind: 'pdf', path: p.path, pages: p.pages, start: a, end: b)];
+  } else {
+    if (topic.text.trim().isEmpty) {
+      toast(context, tr('pick_something'));
+      return;
+    }
+    scope = topic.text.trim();
+  }
+  final err = st.quotaError();
+  if (err != null) {
+    showMessage(context, tr('error'), err);
+    return;
+  }
+  final res = await runBusy<Map<String, dynamic>>(context, tr('summarizing'), (step) async {
+    final parts = await buildParts(srcs);
+    return summarizeScope(Ai.of(st), parts, scope: scope, length: length, lang: lang);
+  });
+  if (res == null) return;
+  final notes = asMapList(lecture.analysis['notes']);
+  notes.insert(0, {'id': newId(), 'scope': scope, 'data': res, 'date': DateTime.now().toIso8601String()});
+  lecture.analysis['notes'] = notes;
+  st.addUsage();
+  if (context.mounted) toast(context, tr('summary_ready'));
 }
 
 class _ChaptersTab extends StatelessWidget {

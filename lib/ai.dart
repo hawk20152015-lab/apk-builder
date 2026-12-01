@@ -424,3 +424,25 @@ Future<String> translateText(Ai ai, List<AiPart> parts, String target) async {
   if (t.isEmpty) throw AiError(_m('تعذرت الترجمة', 'Translation failed'));
   return t;
 }
+
+const lengthNames = {
+  'short': 'مختصر جداً (نقاط سريعة للمراجعة)',
+  'medium': 'متوسط (شرح واضح مع أهم النقاط)',
+  'long': 'مفصّل (شرح كامل مع الأمثلة)',
+};
+
+/// Summary of a chosen part: selected chapters, a page range, or a free topic.
+Future<Map<String, dynamic>> summarizeScope(Ai ai, List<AiPart> parts,
+    {required String scope, required String length, required String lang}) async {
+  final prompt = '''لخّص من المحتوى المرفق هذا الجزء فقط: $scope
+طول الملخص: ${lengthNames[length] ?? lengthNames['medium']}
+${langRule(lang)}
+اكتب ملخصاً ذكياً يساعد الطالب على الفهم والحفظ، وليس مجرد اختصار. إذا لم يوجد المطلوب في المحتوى فقل ذلك في summary.
+أعد JSON فقط:
+{"title":"عنوان قصير","summary":"فقرة أو فقرتان","points":["أهم النقاط"],"definitions":[{"term":"...","def":"..."}],"formulas":["..."],"tips":["نصائح للحفظ"]}''';
+  final j = await ai.json([...parts, AiPart.text(prompt)], system: _system, maxTokens: length == 'long' ? 9000 : 5000);
+  if ('${j['summary'] ?? ''}'.trim().isEmpty && asStrList(j['points']).isEmpty) {
+    throw AiError(isAr ? 'لم يتم إنشاء ملخص، حاول مرة أخرى' : 'No summary produced, try again');
+  }
+  return j;
+}

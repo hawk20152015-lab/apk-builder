@@ -34,8 +34,9 @@ class Subject {
   Map<String, dynamic> evaluation;
   Map<String, dynamic> night;
   Map<String, dynamic> past;
+  String tag; // e.g. "السادس العلمي" when created from the curriculum
 
-  Subject({required this.id, required this.name, this.color = 0, this.examDate, Map<String, dynamic>? evaluation,
+  Subject({required this.id, required this.name, this.color = 0, this.examDate, this.tag = '', Map<String, dynamic>? evaluation,
       Map<String, dynamic>? night, Map<String, dynamic>? past})
       : evaluation = evaluation ?? {},
         night = night ?? {},
@@ -49,6 +50,7 @@ class Subject {
         'evaluation': evaluation,
         'night': night,
         'past': past,
+        'tag': tag,
       };
 
   factory Subject.fromJson(Map<String, dynamic> j) => Subject(
@@ -59,6 +61,7 @@ class Subject {
         evaluation: asMap(j['evaluation']),
         night: asMap(j['night']),
         past: asMap(j['past']),
+        tag: '${j['tag'] ?? ''}',
       );
 }
 

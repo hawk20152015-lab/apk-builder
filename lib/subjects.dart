@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'i18n.dart';
 import 'lecture.dart';
+import 'onboarding.dart';
 import 'quiz.dart';
 import 'state.dart';
 import 'study.dart';
@@ -92,14 +93,19 @@ class SubjectsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('subjects'))),
+      appBar: AppBar(title: Text(tr('subjects')), actions: [
+        IconButton(tooltip: tr('my_stage'), icon: const Icon(Icons.school_outlined), onPressed: () => openStageSetup(context)),
+      ]),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => editSubject(context),
         icon: const Icon(Icons.add_rounded),
         label: Text(tr('new_subject')),
       ),
       body: st.subjects.isEmpty
-          ? EmptyState(icon: Icons.auto_stories_outlined, text: tr('no_subjects'))
+          ? EmptyState(
+              icon: Icons.auto_stories_outlined,
+              text: tr('no_subjects'),
+              action: GradButton(label: tr('my_stage'), icon: Icons.school_rounded, expand: false, onTap: () => openStageSetup(context)))
           : LayoutBuilder(builder: (c, box) {
               final cols = box.maxWidth > 700 ? 2 : 1;
               return GridView.builder(
@@ -140,7 +146,9 @@ class _SubjectCard extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text(subject.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              Text(subject.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              if (subject.tag.isNotEmpty)
+                Text(subject.tag, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.sub, fontSize: 12)),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 6, children: [
                 Tag(tr('n_lectures', {'n': n}), color: color, icon: Icons.description_outlined),

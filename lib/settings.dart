@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import 'ai.dart';
+import 'auth.dart';
+import 'config.dart';
+import 'curriculum.dart';
 import 'i18n.dart';
+import 'onboarding.dart';
 import 'main.dart' show appVersion;
 import 'state.dart';
 import 'ui.dart';
@@ -58,6 +62,31 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       appBar: AppBar(title: Text(tr('settings'))),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 40), children: [
+        if (cloudEnabled && st.settings['account'] is Map) ...[const AccountCard(), const SizedBox(height: 14)],
+        SoftCard(
+          onTap: () => openStageSetup(context),
+          child: Row(children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(gradient: Grad.fresh, borderRadius: BorderRadius.circular(14)),
+              child: const Icon(Icons.school_rounded, color: Colors.white),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('my_stage'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+                Text(
+                    st.s('stage').isEmpty
+                        ? tr('choose_stage')
+                        : stageLabel(st.s('stage'), int.tryParse(st.s('grade')) ?? 0, st.s('branch'),
+                            ar: isAr, college: st.s('college')),
+                    style: TextStyle(color: context.sub, fontSize: 12.5)),
+              ]),
+            ),
+            Icon(isAr ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: context.sub),
+          ]),
+        ),
+        const SizedBox(height: 14),
         SoftCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SectionTitle(tr('appearance'), icon: Icons.palette_outlined),
@@ -220,7 +249,9 @@ class PlansPage extends StatelessWidget {
           child: Row(children: [
             const Icon(Icons.info_outline_rounded, color: warnColor),
             const SizedBox(width: 10),
-            Expanded(child: Text(tr('trial_note'), style: const TextStyle(color: warnColor, height: 1.5))),
+            Expanded(
+                child: Text(cloudEnabled ? tr('plan_by_account') : tr('trial_note'),
+                    style: const TextStyle(color: warnColor, height: 1.5))),
           ]),
         ),
         const SizedBox(height: 14),
@@ -245,10 +276,11 @@ class PlansPage extends StatelessWidget {
                       if (cur) Tag(tr('current_plan'), color: Colors.white, icon: Icons.check_rounded),
                     ]),
                     const SizedBox(height: 8),
-                    Text(p.price == 0 ? tr('free') : tr('per_month', {'p': p.price}),
-                        style: TextStyle(color: fg, fontSize: 17, fontWeight: FontWeight.w800)),
+                    if (!cloudEnabled)
+                      Text(p.price == 0 ? tr('free') : tr('per_month', {'p': p.price}),
+                          style: TextStyle(color: fg, fontSize: 17, fontWeight: FontWeight.w800)),
                     Text(tr('plan_limits', {'m': p.monthly, 'd': p.daily}), style: TextStyle(color: sub)),
-                    if (!cur) ...[
+                    if (!cur && !cloudEnabled) ...[
                       const SizedBox(height: 12),
                       TonalButton(label: tr('choose_plan'), onTap: () => st.set('plan', p.key)),
                     ],

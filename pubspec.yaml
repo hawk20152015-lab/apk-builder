@@ -1,7 +1,7 @@
 name: ikhtabirni
 description: "اختبرني — يقرأ المحاضرات ويلخصها ويولد اختبارات ذكية. © عمر كريم"
 publish_to: 'none'
-version: 3.0.0+3
+version: 3.1.0+4
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -19,6 +19,7 @@ dependencies:
   archive: ^4.5.0
   pdfx: ^2.11.0
   share_plus: ^13.0.0
+  supabase_flutter: ^2.18.0
 
 dev_dependencies:
   flutter_test:
