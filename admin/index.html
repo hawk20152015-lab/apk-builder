@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>لوحة تحكم اختبرني</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f4fb;--card:#fff;--ink:#1d2140;--sub:#6b708a;--line:#e6e8f3;--pri:#6c5ce7;--pri2:#3fa9f5;--ok:#16a34a;--bad:#dc2626;--warn:#d97706;--soft:#eef0fa}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1224;--card:#181d33;--ink:#eef0ff;--sub:#9aa1c4;--line:#262c4b;--soft:#222844}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Tajawal,system-ui,sans-serif}
+a{color:var(--pri)}
+header{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;padding:18px max(4vw,14px) 64px}
+header .row{display:flex;align-items:center;gap:12px;max-width:1200px;margin:auto}
+header h1{margin:0;font-size:24px;font-weight:800}
+header small{opacity:.8}
+.wrap{max-width:1200px;margin:-48px auto 40px;padding:0 max(4vw,14px)}
+nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:14px}
+nav button{flex:none;border:0;background:var(--card);color:var(--ink);padding:10px 16px;border-radius:14px;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 2px 10px #0001}
+nav button.on{background:var(--ink);color:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;margin-bottom:14px}
+.card h2{margin:0 0 12px;font-size:18px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
+.stat b{display:block;font-size:28px;font-weight:800;line-height:1.2}
+.stat span{color:var(--sub);font-size:13px}
+label{display:block;font-weight:700;font-size:13px;margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+textarea{min-height:80px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);outline-offset:1px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:12px;padding:10px 16px;font:inherit;font-weight:700;cursor:pointer;background:var(--pri);color:#fff;min-height:44px}
+.btn.s{background:var(--soft);color:var(--ink)}
+.btn.ok{background:var(--ok)}.btn.bad{background:var(--bad)}.btn.warn{background:var(--warn)}
+.btn.sm{padding:6px 10px;min-height:34px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+.row2{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--sub);font-size:13px}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;background:var(--soft)}
+.tag.ok{background:#16a34a22;color:var(--ok)}.tag.bad{background:#dc262622;color:var(--bad)}.tag.warn{background:#d9770622;color:var(--warn)}.tag.pri{background:#6c5ce722;color:var(--pri)}
+.user{border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
+.user .top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.user .acts{margin-top:10px;display:flex;gap:6px;flex-wrap:wrap}
+.bars{display:flex;align-items:flex-end;gap:4px;height:140px;padding-top:10px}
+.bars div{flex:1;background:linear-gradient(var(--pri2),var(--pri));border-radius:6px 6px 2px 2px;position:relative;min-height:2px}
+.bars div i{position:absolute;top:-18px;left:0;right:0;text-align:center;font-style:normal;font-size:11px;color:var(--sub)}
+.days{display:flex;gap:4px}.days span{flex:1;text-align:center;font-size:10px;color:var(--sub)}
+.q{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.q .opts{margin:6px 0 0;padding-inline-start:20px}
+.q .opts li.right{color:var(--ok);font-weight:800}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 18px;border-radius:14px;opacity:0;transition:.25s;pointer-events:none;z-index:9;max-width:90vw}
+#toast.on{opacity:1}
+#login{max-width:420px;margin:auto}
+.hide{display:none!important}
+.modal{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:14px;z-index:8}
+.modal .card{max-width:520px;width:100%;max-height:90vh;overflow:auto}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="row">
+  <div style="flex:1"><h1>لوحة تحكم اختبرني</h1><small id="who">إدارة المشتركين والباقات والذكاء الاصطناعي</small></div>
+  <button class="btn s sm hide" id="logout">خروج</button>
+</div></header>
+
+<div class="wrap">
+  <!-- login -->
+  <div id="login" class="card">
+    <h2>دخول المدير</h2>
+    <p class="muted">ادخل بالبريد المسجّل كمدير. إذا لم يكن لديك حساب بعد، اضغط "إنشاء حساب المدير" ثم افتح رسالة التأكيد.</p>
+    <label for="em">البريد الإلكتروني</label><input id="em" type="email" dir="ltr" autocomplete="username">
+    <label for="pw">كلمة السر</label><input id="pw" type="password" dir="ltr" autocomplete="current-password">
+    <div class="flex" style="margin-top:14px">
+      <button class="btn" id="doLogin">دخول</button>
+      <button class="btn s" id="doSignup">إنشاء حساب المدير</button>
+      <button class="btn s" id="doReset">نسيت كلمة السر</button>
+    </div>
+    <p class="muted" id="loginMsg"></p>
+  </div>
+
+  <div id="app" class="hide">
+    <nav id="tabs">
+      <button data-t="dash" class="on">الرئيسية</button>
+      <button data-t="users">المشتركون</button>
+      <button data-t="ai">الذكاء الاصطناعي</button>
+      <button data-t="plans">الباقات</button>
+      <button data-t="reports">البلاغات <span id="repN" class="tag bad hide"></span></button>
+      <button data-t="bank">بنك الأسئلة</button>
+    </nav>
+
+    <section id="t-dash">
+      <div class="grid" id="stats"></div>
+      <div class="card" style="margin-top:14px"><h2>عمليات الذكاء الاصطناعي — آخر 14 يوماً</h2><div class="bars" id="bars"></div><div class="days" id="days"></div></div>
+      <div class="card"><h2>المشتركون حسب الباقة</h2><div id="byPlan" class="flex"></div></div>
+    </section>
+
+    <section id="t-users" class="hide">
+      <div class="card">
+        <h2>البحث عن مشترك</h2>
+        <div class="row2">
+          <div><label for="uq">الاسم أو الهاتف أو البريد أو آخر 4 أرقام من البطاقة</label><input id="uq" placeholder="مثلاً 0770..."></div>
+          <div><label for="uf">التصفية</label><select id="uf"><option value="">الكل</option><option value="paid">المشتركون بباقة مدفوعة</option><option value="expiring">تنتهي خلال 3 أيام</option><option value="banned">المحظورون</option><option value="new">الجدد (7 أيام)</option></select></div>
+        </div>
+        <div class="flex" style="margin-top:10px"><button class="btn" id="uSearch">بحث</button><button class="btn s" id="nidBtn">بحث برقم البطاقة الكامل</button></div>
+      </div>
+      <div id="uList"></div>
+    </section>
+
+    <section id="t-ai" class="hide">
+      <div class="card">
+        <h2>مزوّد الذكاء الاصطناعي</h2>
+        <p class="muted">المفتاح يُحفظ في السيرفر ويصل للتطبيق تلقائياً بعد تسجيل الدخول — لا يحتاج الطالب لأي مفتاح، ولا تحتاج تحديث التطبيق عند تغييره.</p>
+        <label for="prov">المزوّد المستخدم الآن</label>
+        <select id="prov"><option value="gemini">Gemini (مجاني للتجربة)</option><option value="claude">Claude (مدفوع)</option></select>
+        <div class="row2">
+          <div><label for="gk">مفتاح Gemini</label><input id="gk" dir="ltr" placeholder="AIza..." autocomplete="off"></div>
+          <div><label for="gm">نموذج Gemini</label><input id="gm" dir="ltr"></div>
+          <div><label for="ck">مفتاح Claude</label><input id="ck" dir="ltr" placeholder="sk-ant-..." autocomplete="off"></div>
+          <div><label for="cm">نموذج Claude</label><select id="cm"><option value="claude-haiku-5-5">Claude Haiku 5.5 (اقتصادي)</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5 (أدق)</option></select></div>
+        </div>
+        <label for="ann">إعلان يظهر في الصفحة الرئيسية للتطبيق (اتركه فارغاً لإخفائه)</label>
+        <textarea id="ann" placeholder="مثلاً: خصم 30% على باقة الطالب حتى نهاية الشهر"></textarea>
+        <div class="flex" style="margin-top:12px"><button class="btn" id="aiSave">حفظ</button><button class="btn ok" id="aiTest">اختبار المفتاح</button></div>
+        <p class="muted" id="aiMsg"></p>
+      </div>
+    </section>
+
+    <section id="t-plans" class="hide">
+      <div class="card"><h2>الباقات والحدود</h2><p class="muted">الحد اليومي والشهري = عدد عمليات الذكاء الاصطناعي (تحليل، اختبار، ملخص، سؤال...). التغيير يطبَّق فوراً على كل المشتركين.</p><div id="plansBox"></div></div>
+    </section>
+
+    <section id="t-reports" class="hide">
+      <div class="card"><div class="flex"><h2 style="flex:1;margin:0">بلاغات الأخطاء في الأسئلة</h2><select id="rf" style="width:auto"><option value="open">المفتوحة</option><option value="done">المعالجة</option><option value="">الكل</option></select></div></div>
+      <div id="repList"></div>
+    </section>
+
+    <section id="t-bank" class="hide">
+      <div class="card">
+        <h2>بنك الأسئلة الوزارية</h2>
+        <div class="row2">
+          <div><label for="bs">المرحلة</label><select id="bs"></select></div>
+          <div><label for="bsub">المادة</label><select id="bsub"></select></div>
+        </div>
+        <div class="flex" style="margin-top:12px">
+          <button class="btn" id="bLoad">عرض الأسئلة</button>
+          <button class="btn ok" id="bImport">استيراد من ملف PDF / صور بالذكاء الاصطناعي</button>
+          <button class="btn s" id="bAdd">إضافة سؤال يدوياً</button>
+        </div>
+      </div>
+      <div class="card hide" id="impBox">
+        <h2>استيراد أسئلة وزارية</h2>
+        <p class="muted">ارفع ورقة أسئلة وزارية (PDF أو صور). سيستخرج الذكاء الاصطناعي الأسئلة مع الإجابات، ثم تراجعها قبل الحفظ.</p>
+        <div class="row2">
+          <div><label for="iy">السنة</label><input id="iy" type="number" placeholder="2024"></div>
+          <div><label for="ir">الدور</label><select id="ir"><option>الدور الأول</option><option>الدور الثاني</option><option>الدور الثالث</option><option>التمهيدي</option><option value="">—</option></select></div>
+        </div>
+        <label for="ifile">الملفات</label><input id="ifile" type="file" accept="application/pdf,image/*" multiple>
+        <div class="flex" style="margin-top:12px"><button class="btn" id="iRun">استخراج الأسئلة</button></div>
+        <p class="muted" id="iMsg"></p>
+        <div id="iPrev"></div>
+        <div class="flex hide" id="iSaveRow"><button class="btn ok" id="iSave">حفظ الأسئلة المحددة في البنك</button></div>
+      </div>
+      <div id="bList"></div>
+    </section>
+  </div>
+</div>
+
+<div id="modal" class="modal hide"><div class="card" id="modalBody"></div></div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script>
+{
+const SB_URL = 'https://fznnpnccdlzldfbtgblc.supabase.co';
+const SB_KEY = 'sb_publishable_9MC9JA4k2B5x6Dlnb3WAFg_Oj7xJfDL';
+const sb = supabase.createClient(SB_URL, SB_KEY);
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2600); };
+const fmtD = d => d ? new Date(d).toLocaleDateString('ar-IQ', {year:'numeric', month:'short', day:'numeric'}) : '—';
+let PLANS = [], CFG = {};
+
+// ---------- curriculum (same labels the app uses)
+const G = {1:'الأول المتوسط',2:'الثاني المتوسط',3:'الثالث المتوسط',4:'الرابع',5:'الخامس',6:'السادس'};
+const CORE = ['التربية الإسلامية','اللغة العربية','اللغة الإنكليزية','الرياضيات'];
+function subjectsFor(stage, g, b){
+  if (stage === 'intermediate') return [...CORE,'الكيمياء','الفيزياء','الأحياء','الاجتماعيات (التاريخ)','الاجتماعيات (الجغرافية)', ...(g<3?['الحاسوب']:[]), ...(g===3?['التربية الوطنية والاجتماعية']:[])];
+  if (stage === 'preparatory') {
+    if (b === 'sci') return [...CORE,'الفيزياء','الكيمياء','الأحياء', ...(g<6?['الحاسوب']:[])];
+    return [...CORE,'التاريخ','الجغرافية', ...(g===4?['الفلسفة وعلم النفس']:[]), ...(g===5?['علم الاجتماع']:[]), ...(g>=5?['الاقتصاد']:[]), ...(g<6?['الحاسوب']:[])];
+  }
+  if (b === 'com') return [...CORE,'المحاسبة','إدارة الأعمال','الاقتصاد','الرياضيات التجارية والإحصاء','الحاسوب والتطبيقات المكتبية','المراسلات التجارية','التدريب العملي'];
+  if (b === 'agr') return [...CORE,'الإنتاج النباتي','الإنتاج الحيواني','التربة والأسمدة','المكننة الزراعية','وقاية النبات','الكيمياء الزراعية','التدريب العملي'];
+  return [...CORE,'الفيزياء الصناعية','الكيمياء الصناعية','الرسم الصناعي','العلوم الصناعية (الاختصاص)','تكنولوجيا الاختصاص','التدريب العملي (الورش)'];
+}
+const STAGES = [];
+for (const g of [1,2,3]) STAGES.push({label: G[g], subs: subjectsFor('intermediate', g, '')});
+for (const g of [4,5,6]) for (const [b, n] of [['sci','العلمي'],['lit','الأدبي']]) STAGES.push({label: `${G[g]} ${n}`, subs: subjectsFor('preparatory', g, b)});
+for (const g of [4,5,6]) for (const [b, n] of [['ind','الصناعي'],['com','التجاري'],['agr','الزراعي']]) STAGES.push({label: `${G[g]} المهني — ${n}`, subs: subjectsFor('vocational', g, b)});
+$('bs').innerHTML = STAGES.map((s, i) => `<option value="${i}" ${s.label==='السادس العلمي'?'selected':''}>${esc(s.label)}</option>`).join('');
+const fillSubs = () => { $('bsub').innerHTML = STAGES[$('bs').value].subs.map(x => `<option>${esc(x)}</option>`).join(''); };
+$('bs').onchange = fillSubs; fillSubs();
+const curStage = () => STAGES[$('bs').value].label;
+
+// ---------- auth
+async function boot(){
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { show(false); return; }
+  const { data: isAdmin, error } = await sb.rpc('is_admin');
+  if (error || !isAdmin) {
+    $('loginMsg').textContent = 'هذا الحساب ليس حساب مدير، أو لم يُؤكَّد البريد بعد.';
+    await sb.auth.signOut(); show(false); return;
+  }
+  $('who').textContent = session.user.email;
+  show(true);
+  const { data: plans } = await sb.from('plans').select('*').order('sort');
+  PLANS = plans || [];
+  loadDash(); loadAi(); loadPlans(); loadReportsCount();
+}
+function show(on){ $('login').classList.toggle('hide', on); $('app').classList.toggle('hide', !on); $('logout').classList.toggle('hide', !on); }
+$('doLogin').onclick = async () => {
+  $('loginMsg').textContent = '...';
+  const { error } = await sb.auth.signInWithPassword({ email: $('em').value.trim(), password: $('pw').value });
+  if (error) { $('loginMsg').textContent = /confirm/i.test(error.message) ? 'أكّد بريدك أولاً من رسالة التأكيد.' : 'البريد أو كلمة السر غير صحيحة.'; return; }
+  $('loginMsg').textContent = ''; boot();
+};
+$('doSignup').onclick = async () => {
+  if ($('pw').value.length < 8) { $('loginMsg').textContent = 'كلمة السر 8 أحرف على الأقل.'; return; }
+  const { error } = await sb.auth.signUp({ email: $('em').value.trim(), password: $('pw').value, options: { emailRedirectTo: location.href.split('#')[0] } });
+  $('loginMsg').textContent = error ? (/registered/i.test(error.message) ? 'هذا البريد مسجّل مسبقاً — سجّل الدخول بكلمة سره.' : error.message) : 'تم إنشاء الحساب. افتح رسالة التأكيد في بريدك ثم ارجع وسجّل الدخول.';
+};
+$('doReset').onclick = async () => {
+  const e = $('em').value.trim(); if (!e) { $('loginMsg').textContent = 'اكتب بريدك أولاً.'; return; }
+  const { error } = await sb.auth.resetPasswordForEmail(e, { redirectTo: location.href.split('#')[0] });
+  $('loginMsg').textContent = error ? error.message : 'أرسلنا رابط تغيير كلمة السر إلى بريدك.';
+};
+$('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+sb.auth.onAuthStateChange(async (ev) => {
+  if (ev === 'PASSWORD_RECOVERY') {
+    const p = await ask('كلمة سر جديدة', '<label for="np">كلمة السر الجديدة (8 أحرف على الأقل)</label><input id="np" type="password" dir="ltr">', () => $('np').value);
+    if (p && p.length >= 8) { const { error } = await sb.auth.updateUser({ password: p }); toast(error ? error.message : 'تم تغيير كلمة السر'); }
+  }
+});
+
+// ---------- tabs
+$('tabs').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('section[id^="t-"]').forEach(s => s.classList.toggle('hide', s.id !== 't-' + b.dataset.t));
+  if (b.dataset.t === 'dash') loadDash();
+  if (b.dataset.t === 'reports') loadReports();
+};
+
+// ---------- modal helper
+function ask(title, html, getValue, okText = 'حفظ'){
+  return new Promise(res => {
+    $('modalBody').innerHTML = `<h2>${esc(title)}</h2>${html}<div class="flex" style="margin-top:14px"><button class="btn" id="mOk">${esc(okText)}</button><button class="btn s" id="mNo">إلغاء</button></div>`;
+    $('modal').classList.remove('hide');
+    $('mOk').onclick = () => { const v = getValue ? getValue() : true; $('modal').classList.add('hide'); res(v); };
+    $('mNo').onclick = () => { $('modal').classList.add('hide'); res(null); };
+  });
+}
+const sure = (msg) => ask('تأكيد', `<p>${esc(msg)}</p>`, () => true, 'نعم');
+
+// ---------- dashboard
+async function loadDash(){
+  const { data: s, error } = await sb.rpc('admin_stats');
+  if (error) { toast(error.message); return; }
+  const items = [['users','كل المشتركين'],['new_today','جدد اليوم'],['new_week','جدد هذا الأسبوع'],['paid','باقات مدفوعة فعّالة'],['expiring','تنتهي خلال 3 أيام'],['active_today','نشطون اليوم'],['ai_today','عمليات AI اليوم'],['ai_month','عمليات AI هذا الشهر'],['reports_open','بلاغات مفتوحة'],['bank','أسئلة في البنك'],['banned','محظورون']];
+  $('stats').innerHTML = items.map(([k, l]) => `<div class="stat"><b>${Number(s[k] || 0).toLocaleString('ar-IQ')}</b><span>${l}</span></div>`).join('');
+  const d = s.daily || []; const mx = Math.max(1, ...d.map(x => x.n));
+  $('bars').innerHTML = d.map(x => `<div style="height:${Math.max(2, x.n / mx * 100)}%"><i>${x.n || ''}</i></div>`).join('');
+  $('days').innerHTML = d.map(x => `<span>${new Date(x.day).getDate()}</span>`).join('');
+  const bp = s.by_plan || {};
+  $('byPlan').innerHTML = Object.keys(bp).length ? Object.entries(bp).map(([k, v]) => `<span class="tag pri">${esc(planName(k))}: ${v}</span>`).join('') : '<span class="muted">لا يوجد مشتركون بعد</span>';
+  $('repN').textContent = s.reports_open; $('repN').classList.toggle('hide', !s.reports_open);
+}
+const planName = k => (PLANS.find(p => p.key === k) || {}).name || k;
+
+// ---------- users
+async function searchUsers(){
+  const q = $('uq').value.trim(); const f = $('uf').value;
+  let req = sb.from('profiles').select('*, devices(device_id, model, last_seen)').order('created_at', { ascending: false }).limit(100);
+  if (q) {
+    const safe = q.replace(/[%,()]/g, '');
+    req = req.or(`full_name.ilike.%${safe}%,phone.ilike.%${safe}%,email.ilike.%${safe}%,nid_last4.eq.${safe.slice(-4)}`);
+  }
+  const now = new Date().toISOString();
+  if (f === 'paid') req = req.neq('plan', 'free');
+  if (f === 'banned') req = req.eq('status', 'banned');
+  if (f === 'new') req = req.gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString());
+  if (f === 'expiring') req = req.neq('plan', 'free').gte('plan_expires', now).lte('plan_expires', new Date(Date.now() + 3 * 864e5).toISOString());
+  const { data, error } = await req;
+  if (error) { toast(error.message); return; }
+  renderUsers(data || []);
+}
+function renderUsers(list){
+  if (!list.length) { $('uList').innerHTML = '<div class="card muted">لا توجد نتائج.</div>'; return; }
+  $('uList').innerHTML = `<div class="card"><div class="muted" style="margin-bottom:8px">${list.length} نتيجة</div>` + list.map(u => {
+    const exp = u.plan_expires ? new Date(u.plan_expires) : null;
+    const expired = exp && exp < new Date();
+    const devs = (u.devices || []).length;
+    return `<div class="user" data-id="${esc(u.id)}">
+      <div class="top"><div><b>${esc(u.full_name)}</b> ${u.status === 'banned' ? '<span class="tag bad">محظور</span>' : ''}<div class="muted" dir="ltr" style="text-align:right">${esc(u.phone)} • ${esc(u.email)}</div></div>
+      <div style="text-align:left"><span class="tag ${u.plan === 'free' ? '' : (expired ? 'warn' : 'ok')}">${esc(planName(u.plan))}</span><div class="muted">${exp ? (expired ? 'انتهت ' : 'تنتهي ') + fmtD(exp) : 'بدون تاريخ انتهاء'}</div></div></div>
+      <div class="muted">البطاقة: ••••${esc(u.nid_last4)} • الأجهزة: ${devs}/${u.max_devices} • سُجّل ${fmtD(u.created_at)}${u.note ? ' • ملاحظة: ' + esc(u.note) : ''}</div>
+      <div class="acts">
+        <button class="btn sm" data-a="plan">تفعيل / تغيير باقة</button>
+        <button class="btn sm ok" data-a="extend">+30 يوماً</button>
+        <button class="btn sm s" data-a="devices">الأجهزة (${devs})</button>
+        <button class="btn sm s" data-a="note">ملاحظة</button>
+        ${u.status === 'banned' ? '<button class="btn sm warn" data-a="unban">رفع الحظر</button>' : '<button class="btn sm bad" data-a="ban">حظر</button>'}
+      </div></div>`;
+  }).join('') + '</div>';
+  $('uList')._data = list;
+}
+$('uList').onclick = async e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const id = b.closest('.user').dataset.id; const u = ($('uList')._data || []).find(x => x.id === id); if (!u) return;
+  const upd = async (patch, msg) => { const { error } = await sb.from('profiles').update(patch).eq('id', id); toast(error ? error.message : msg); if (!error) searchUsers(); };
+  const a = b.dataset.a;
+  if (a === 'plan') {
+    const v = await ask('باقة ' + u.full_name, `<label for="pp">الباقة</label><select id="pp">${PLANS.map(p => `<option value="${esc(p.key)}" ${p.key === u.plan ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      <label for="pd">المدة بالأيام</label><input id="pd" type="number" value="30" min="1">
+      <label for="pn">ملاحظة (طريقة الدفع، الوكيل...)</label><input id="pn" value="${esc(u.note || '')}">`, () => ({ plan: $('pp').value, days: +$('pd').value || 30, note: $('pn').value }));
+    if (!v) return;
+    const exp = v.plan === 'free' ? null : new Date(Date.now() + v.days * 864e5).toISOString();
+    upd({ plan: v.plan, plan_expires: exp, note: v.note }, 'تم تفعيل الباقة');
+  }
+  if (a === 'extend') {
+    if (u.plan === 'free') { toast('اختر باقة أولاً'); return; }
+    const base = u.plan_expires && new Date(u.plan_expires) > new Date() ? new Date(u.plan_expires) : new Date();
+    upd({ plan_expires: new Date(base.getTime() + 30 * 864e5).toISOString() }, 'تم التمديد 30 يوماً');
+  }
+  if (a === 'ban' && await sure('حظر ' + u.full_name + '؟ لن يستطيع استخدام التطبيق.')) upd({ status: 'banned' }, 'تم الحظر');
+  if (a === 'unban') upd({ status: 'active' }, 'تم رفع الحظر');
+  if (a === 'note') { const n = await ask('ملاحظة', `<textarea id="nn">${esc(u.note || '')}</textarea>`, () => $('nn').value); if (n !== null) upd({ note: n }, 'تم الحفظ'); }
+  if (a === 'devices') {
+    const devs = u.devices || [];
+    const v = await ask('أجهزة ' + u.full_name, `${devs.length ? devs.map(d => `<div class="q"><b>${esc(d.model || 'جهاز')}</b><div class="muted">آخر استخدام ${fmtD(d.last_seen)}</div></div>`).join('') : '<p class="muted">لا توجد أجهزة.</p>'}
+      <label for="md">الحد الأقصى للأجهزة</label><input id="md" type="number" min="1" max="10" value="${u.max_devices}">
+      <label><input type="checkbox" id="clr" style="width:auto"> مسح كل الأجهزة (ليتمكن من الدخول من هاتف جديد)</label>`, () => ({ max: +$('md').value || 2, clear: $('clr').checked }));
+    if (!v) return;
+    if (v.clear) { const { error } = await sb.from('devices').delete().eq('user_id', id); if (error) { toast(error.message); return; } }
+    upd({ max_devices: v.max }, 'تم الحفظ');
+  }
+};
+$('uSearch').onclick = searchUsers;
+$('uq').onkeydown = e => { if (e.key === 'Enter') searchUsers(); };
+$('uf').onchange = searchUsers;
+$('nidBtn').onclick = async () => {
+  const n = await ask('بحث برقم البطاقة الوطنية', '<label for="nid">رقم البطاقة (12 رقماً)</label><input id="nid" inputmode="numeric" dir="ltr">', () => $('nid').value.trim(), 'بحث');
+  if (!n) return;
+  const { data, error } = await sb.rpc('admin_find_nid', { p_national_id: n });
+  if (error) { toast(error.message); return; }
+  if (!data || !data.length) { renderUsers([]); return; }
+  const { data: full } = await sb.from('profiles').select('*, devices(device_id, model, last_seen)').eq('id', data[0].id);
+  renderUsers(full || data);
+};
+
+// ---------- AI settings
+async function loadAi(){
+  const { data, error } = await sb.rpc('admin_get_config');
+  if (error) { toast(error.message); return; }
+  CFG = data || {};
+  $('prov').value = CFG.ai_provider || 'gemini';
+  $('gk').value = CFG.gemini_key || ''; $('gm').value = CFG.gemini_model || 'gemini-3.5-flash-lite';
+  $('ck').value = CFG.claude_key || ''; $('cm').value = CFG.claude_model || 'claude-haiku-5-5';
+  $('ann').value = CFG.announce || '';
+  $('aiMsg').textContent = (CFG.ai_provider === 'claude' ? CFG.claude_key : CFG.gemini_key) ? 'الخدمة مفعّلة للطلاب.' : 'لا يوجد مفتاح للمزوّد المختار — الطلاب لن يستطيعوا استخدام الذكاء الاصطناعي.';
+}
+$('aiSave').onclick = async () => {
+  const pairs = { ai_provider: $('prov').value, gemini_key: $('gk').value.trim(), gemini_model: $('gm').value.trim() || 'gemini-3.5-flash-lite', claude_key: $('ck').value.trim(), claude_model: $('cm').value, announce: $('ann').value.trim() };
+  for (const [k, v] of Object.entries(pairs)) { const { error } = await sb.rpc('admin_set_config', { p_key: k, p_value: v }); if (error) { toast(error.message); return; } }
+  toast('تم الحفظ — سيصل للتطبيق عند فتحه'); loadAi();
+};
+async function callAi(parts, json){
+  const prov = $('prov').value;
+  if (prov === 'claude' || (!$('gk').value.trim() && $('ck').value.trim())) {
+    const content = parts.map(p => p.text != null ? { type: 'text', text: p.text } : (p.mime.startsWith('image/') ? { type: 'image', source: { type: 'base64', media_type: p.mime, data: p.b64 } } : { type: 'document', source: { type: 'base64', media_type: p.mime, data: p.b64 } }));
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': $('ck').value.trim(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: $('cm').value, max_tokens: 16000, messages: [{ role: 'user', content }] }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || r.status);
+    return j.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  }
+  const model = $('gm').value.trim() || 'gemini-3.5-flash-lite';
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': $('gk').value.trim() }, body: JSON.stringify({ contents: [{ role: 'user', parts: parts.map(p => p.text != null ? { text: p.text } : { inline_data: { mime_type: p.mime, data: p.b64 } }) }], generationConfig: { maxOutputTokens: 32000, ...(json ? { responseMimeType: 'application/json' } : {}) } }) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || r.status);
+  return (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+}
+$('aiTest').onclick = async () => {
+  $('aiMsg').textContent = 'جارِ الاختبار...';
+  try { const t = await callAi([{ text: 'Reply with the single word: OK' }]); $('aiMsg').textContent = '✅ المفتاح يعمل: ' + t.trim().slice(0, 40); }
+  catch (e) { $('aiMsg').textContent = '❌ ' + e.message; }
+};
+
+// ---------- plans
+function loadPlans(){
+  $('plansBox').innerHTML = PLANS.map(p => `<div class="user" data-k="${esc(p.key)}"><div class="row2">
+    <div><label>الاسم (${esc(p.key)})</label><input data-f="name" value="${esc(p.name)}"></div>
+    <div><label>السعر الشهري (د.ع)</label><input data-f="price" type="number" value="${p.price}"></div>
+    <div><label>الحد اليومي</label><input data-f="daily" type="number" value="${p.daily}"></div>
+    <div><label>الحد الشهري</label><input data-f="monthly" type="number" value="${p.monthly}"></div></div>
+    <div class="acts"><button class="btn sm" data-save>حفظ</button></div></div>`).join('');
+}
+$('plansBox').onclick = async e => {
+  if (!e.target.matches('[data-save]')) return;
+  const box = e.target.closest('[data-k]'); const patch = {};
+  box.querySelectorAll('[data-f]').forEach(i => patch[i.dataset.f] = i.type === 'number' ? +i.value : i.value);
+  const { error } = await sb.from('plans').update(patch).eq('key', box.dataset.k);
+  toast(error ? error.message : 'تم حفظ الباقة');
+  if (!error) { const p = PLANS.find(x => x.key === box.dataset.k); Object.assign(p, patch); }
+};
+
+// ---------- reports
+async function loadReportsCount(){ const { count } = await sb.from('question_reports').select('id', { count: 'exact', head: true }).eq('status', 'open'); $('repN').textContent = count || ''; $('repN').classList.toggle('hide', !count); }
+function qHtml(q){
+  if (!q) return '';
+  let h = `<div><b>${esc(q.q)}</b></div>`;
+  if (q.type === 'mcq') h += `<ol class="opts">${(q.options || []).map((o, i) => `<li class="${i === q.answer ? 'right' : ''}">${esc(o)}</li>`).join('')}</ol>`;
+  else if (q.type === 'tf') h += `<div class="muted">الإجابة: <b>${q.answer ? 'صح' : 'خطأ'}</b></div>`;
+  else h += `<div class="muted">الإجابة: <b>${esc(q.answer)}</b></div>`;
+  if (q.explain) h += `<div class="muted">${esc(q.explain)}</div>`;
+  return h;
+}
+async function loadReports(){
+  let req = sb.from('question_reports').select('*').order('created_at', { ascending: false }).limit(100);
+  if ($('rf').value) req = req.eq('status', $('rf').value);
+  const { data, error } = await req; if (error) { toast(error.message); return; }
+  $('repList').innerHTML = (data || []).length ? data.map(r => `<div class="card" data-id="${r.id}">
+    <div class="flex"><span class="tag bad">${esc(r.reason)}</span><span class="tag">${esc(r.subject)}</span><span class="muted">${fmtD(r.created_at)} • ${esc(r.source)}</span></div>
+    <div class="q" style="margin-top:8px">${qHtml(r.question)}</div>
+    ${r.note ? `<div>ملاحظة الطالب: ${esc(r.note)}</div>` : ''}
+    <div class="acts flex" style="margin-top:8px">${r.status === 'open' ? '<button class="btn sm ok" data-a="done">تمت المعالجة</button>' : '<span class="tag ok">معالَج</span>'}<button class="btn sm s" data-a="del">حذف</button></div></div>`).join('') : '<div class="card muted">لا توجد بلاغات.</div>';
+  loadReportsCount();
+}
+$('rf').onchange = loadReports;
+$('repList').onclick = async e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return; const id = b.closest('[data-id]').dataset.id;
+  const { error } = b.dataset.a === 'done' ? await sb.from('question_reports').update({ status: 'done' }).eq('id', id) : await sb.from('question_reports').delete().eq('id', id);
+  toast(error ? error.message : 'تم'); loadReports();
+};
+
+// ---------- bank
+async function loadBank(){
+  const { data, error } = await sb.from('bank_questions').select('*').eq('stage', curStage()).eq('subject', $('bsub').value).order('year', { ascending: false }).limit(1000);
+  if (error) { toast(error.message); return; }
+  $('bList').innerHTML = `<div class="card"><h2>${esc(curStage())} — ${esc($('bsub').value)} (${data.length} سؤال)</h2>` + (data.length ? data.map(r => `<div class="q" data-id="${r.id}"><div class="flex"><span class="tag pri">${esc(r.year || '')} ${esc(r.round)}</span>${r.chapter ? `<span class="tag ok">${esc(r.chapter)}</span>` : ''}<span style="flex:1"></span><button class="btn sm s" data-del>حذف</button></div>${qHtml(r.question)}</div>`).join('') : '<p class="muted">لا توجد أسئلة لهذه المادة بعد.</p>') + '</div>';
+}
+$('bLoad').onclick = loadBank;
+$('bList').onclick = async e => {
+  if (!e.target.matches('[data-del]')) return; if (!await sure('حذف هذا السؤال من البنك؟')) return;
+  const { error } = await sb.from('bank_questions').delete().eq('id', e.target.closest('[data-id]').dataset.id); toast(error ? error.message : 'تم الحذف'); loadBank();
+};
+$('bAdd').onclick = async () => {
+  const v = await ask('سؤال وزاري جديد — ' + $('bsub').value, `
+    <label for="qt">النوع</label><select id="qt"><option value="mcq">اختيار من متعدد</option><option value="tf">صح أو خطأ</option><option value="fill">أكمل الفراغ</option><option value="short">إجابة قصيرة / مقالي</option></select>
+    <label for="qq">نص السؤال</label><textarea id="qq"></textarea>
+    <label for="qo">الخيارات (كل خيار في سطر — للاختيار من متعدد)</label><textarea id="qo"></textarea>
+    <label for="qa">الإجابة (رقم الخيار الصحيح من 1، أو صح/خطأ، أو النص)</label><input id="qa">
+    <label for="qe">شرح (اختياري)</label><input id="qe">
+    <div class="row2"><div><label for="qy">السنة</label><input id="qy" type="number"></div><div><label for="qr">الدور</label><input id="qr" value="الدور الأول"></div></div>
+    <label for="qc">الفصل (اختياري)</label><input id="qc">`, () => ({ t: $('qt').value, q: $('qq').value.trim(), o: $('qo').value.split('\n').map(x => x.trim()).filter(Boolean), a: $('qa').value.trim(), e: $('qe').value.trim(), y: +$('qy').value || null, r: $('qr').value.trim(), c: $('qc').value.trim() }));
+  if (!v || !v.q) return;
+  const q = { type: v.t, q: v.q, explain: v.e };
+  if (v.t === 'mcq') { const i = (+v.a || 0) - 1; if (v.o.length < 2 || i < 0 || i >= v.o.length) { toast('أدخل خيارين على الأقل ورقم الإجابة الصحيحة'); return; } q.options = v.o; q.answer = i; }
+  else if (v.t === 'tf') q.answer = /صح|true|1|صحيح/i.test(v.a);
+  else { if (!v.a) { toast('أدخل الإجابة'); return; } q.answer = v.a; }
+  const { error } = await sb.from('bank_questions').insert({ stage: curStage(), subject: $('bsub').value, year: v.y, round: v.r, chapter: v.c, question: q });
+  toast(error ? error.message : 'تمت الإضافة'); if (!error) loadBank();
+};
+$('bImport').onclick = () => $('impBox').classList.toggle('hide');
+const fileB64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+let IMPORTED = [];
+$('iRun').onclick = async () => {
+  const files = [...$('ifile').files]; if (!files.length) { toast('اختر ملفاً'); return; }
+  if (!$('gk').value.trim() && !$('ck').value.trim()) { toast('أضف مفتاح الذكاء الاصطناعي من تبويب الذكاء الاصطناعي أولاً'); return; }
+  $('iMsg').textContent = 'جارِ قراءة الأسئلة... قد يستغرق دقيقة'; $('iRun').disabled = true;
+  try {
+    const parts = [];
+    for (const f of files) parts.push({ mime: f.type || 'application/pdf', b64: await fileB64(f) });
+    parts.push({ text: `هذه ورقة أسئلة امتحان وزاري عراقي لمادة "${$('bsub').value}" — ${curStage()}.
+استخرج كل الأسئلة كما هي بنصها، وحوّل كل سؤال إلى أحد الأنواع: mcq (اختيار من متعدد) أو tf (صح/خطأ) أو fill (أكمل الفراغ) أو short (إجابة قصيرة/مقالي/مسألة).
+- إذا كان السؤال يحتوي فروعاً (أ، ب، ج) فاجعل كل فرع سؤالاً مستقلاً.
+- ضع الإجابة النموذجية الصحيحة لكل سؤال (للمسائل اكتب الحل مختصراً بخطوات).
+- explain: شرح قصير للإجابة.
+- chapter: اسم الفصل أو الموضوع من المنهج الذي ينتمي له السؤال إن عرفته، وإلا اتركه فارغاً.
+- answer في mcq هو رقم الخيار الصحيح بدءاً من 0.
+أعد JSON فقط بالشكل: {"questions":[{"type":"mcq","q":"...","options":["..."],"answer":0,"explain":"...","chapter":"..."}]}` });
+    const raw = await callAi(parts, true);
+    const t = raw.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
+    const j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+    IMPORTED = (j.questions || []).filter(q => q && q.q && ['mcq', 'tf', 'fill', 'short'].includes(q.type) && (q.type !== 'mcq' || (Array.isArray(q.options) && q.options.length >= 2 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length)));
+    $('iMsg').textContent = `تم استخراج ${IMPORTED.length} سؤالاً. راجعها وألغِ تحديد أي سؤال غير صحيح ثم احفظ.`;
+    $('iPrev').innerHTML = IMPORTED.map((q, i) => `<div class="q"><label style="margin:0"><input type="checkbox" data-i="${i}" checked style="width:auto"> سؤال ${i + 1} ${q.chapter ? `<span class="tag ok">${esc(q.chapter)}</span>` : ''}</label>${qHtml(q)}</div>`).join('');
+    $('iSaveRow').classList.toggle('hide', !IMPORTED.length);
+  } catch (e) { $('iMsg').textContent = '❌ ' + e.message; }
+  $('iRun').disabled = false;
+};
+$('iSave').onclick = async () => {
+  const pick = [...$('iPrev').querySelectorAll('input[data-i]:checked')].map(c => IMPORTED[+c.dataset.i]);
+  if (!pick.length) return;
+  const rows = pick.map(q => { const { chapter, ...rest } = q; return { stage: curStage(), subject: $('bsub').value, year: +$('iy').value || null, round: $('ir').value, chapter: chapter || '', question: rest }; });
+  const { error } = await sb.from('bank_questions').insert(rows);
+  if (error) { toast(error.message); return; }
+  toast(`تم حفظ ${rows.length} سؤالاً`); $('iPrev').innerHTML = ''; $('iSaveRow').classList.add('hide'); $('iMsg').textContent = ''; IMPORTED = []; loadBank();
+};
+
+boot();
+}
+</script>
+</body>
+</html>
