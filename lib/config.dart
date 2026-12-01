@@ -1,9 +1,5 @@
-// إعدادات السيرفر (Supabase).
-// اتركها فارغة لتشغيل التطبيق بدون تسجيل دخول (وضع محلي للتجربة).
-// بعد إنشاء مشروعك في supabase.com: Project Settings → API
-//   supabaseUrl  = Project URL
-//   supabaseKey  = Publishable key (أو anon public key) — آمن وضعه داخل التطبيق
-const supabaseUrl = '';
-const supabaseKey = '';
-
+// إعدادات السيرفر — اختبرني © عمر كريم
+// المفتاح العام (publishable) مصمم ليكون داخل التطبيق؛ الحماية عبر RLS في القاعدة.
+const supabaseUrl = 'https://fznnpnccdlzldfbtgblc.supabase.co';
+const supabaseKey = 'sb_publishable_9MC9JA4k2B5x6Dlnb3WAFg_Oj7xJfDL';
 bool get cloudEnabled => supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty;
