@@ -596,9 +596,63 @@ class AccountCard extends StatelessWidget {
             }
           },
         ),
+        const SizedBox(height: 4),
+        TextButton.icon(
+          onPressed: () => deleteAccountFlow(context),
+          icon: const Icon(Icons.person_remove_outlined, size: 18, color: badColor),
+          label: Text(tr('delete_account'), style: const TextStyle(color: badColor)),
+        ),
+        const SizedBox(height: 4),
+        SelectableText('${tr('privacy_policy')}: $privacyUrl',
+            style: TextStyle(color: context.sub, fontSize: 12), textDirection: TextDirection.ltr),
       ]),
     );
   }
+}
+
+const privacyUrl = 'https://hawk20152015-lab.github.io/apk-builder/privacy/';
+
+/// Permanently deletes the account and every copy of the student's data on the server.
+Future<void> deleteAccountFlow(BuildContext context) async {
+  final st = AppScope.read(context);
+  final typed = TextEditingController();
+  final ok = await sheet<bool>(
+      context,
+      (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(tr('delete_account'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: badColor)),
+            const SizedBox(height: 8),
+            Text(tr('delete_account_info'), style: const TextStyle(height: 1.6)),
+            const SizedBox(height: 12),
+            TextField(
+                controller: typed,
+                onChanged: (_) => set(() {}),
+                decoration: InputDecoration(labelText: tr('delete_type_word'))),
+            const SizedBox(height: 14),
+            GradButton(
+              label: tr('delete_account_final'),
+              icon: Icons.delete_forever_rounded,
+              gradient: const LinearGradient(colors: [Color(0xFFEF4444), Color(0xFFB91C1C)]),
+              onTap: typed.text.trim() == tr('delete_word') ? () => Navigator.pop(c, true) : null,
+            ),
+          ]));
+  if (ok != true || !context.mounted) return;
+  final res = await runBusy<String>(context, tr('deleting_account'), (_) async {
+    final r = await sb.rpc('delete_my_account');
+    return '$r';
+  });
+  if (res != 'ok') {
+    if (context.mounted) toast(context, tr('err_network'));
+    return;
+  }
+  Cloud.stop();
+  st.settings.remove('account');
+  st.settings.remove('cloud');
+  st.settings.remove('syncedAt');
+  st.touch();
+  try {
+    await sb.auth.signOut();
+  } catch (_) {}
+  if (context.mounted) showMessage(context, tr('delete_account'), tr('account_deleted'));
 }
 
 String _fmtSync(String iso) {

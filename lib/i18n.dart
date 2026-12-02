@@ -510,4 +510,13 @@ const Map<String, List<String>> _s = {
   'q_bank': ['الأسئلة الوزارية', 'Ministerial'],
   'bank_src': ['وزاري', 'National exam'],
   'q_bank_sub': ['أسئلة السنوات السابقة', 'Past national exams'],
+  'delete_account': ['حذف الحساب نهائياً', 'Delete account'],
+  'delete_account_info': ['سيُحذف حسابك وكل بياناتك من السيرفر نهائياً: الاسم، رقم الهاتف، البريد، بصمة البطاقة، الأجهزة، الاشتراك، والنسخة المزامنة من ملخصاتك واختباراتك. لا يمكن التراجع، والاشتراك المدفوع لا يُسترجع. ملفاتك المحفوظة على هذا الهاتف تبقى.',
+      'Your account and all server data will be permanently deleted. This cannot be undone. Files on this phone stay.'],
+  'delete_type_word': ['اكتب كلمة "حذف" للتأكيد', 'Type "DELETE" to confirm'],
+  'delete_word': ['حذف', 'DELETE'],
+  'delete_account_final': ['احذف حسابي نهائياً', 'Delete my account'],
+  'deleting_account': ['جارِ حذف الحساب...', 'Deleting account...'],
+  'account_deleted': ['تم حذف حسابك وكل بياناتك من السيرفر.', 'Your account and data were deleted.'],
+  'privacy_policy': ['سياسة الخصوصية', 'Privacy policy'],
 };

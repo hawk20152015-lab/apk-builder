@@ -87,6 +87,20 @@ jobs:
           done
           exit 1
 
+      - name: Build AAB (Google Play)
+        shell: bash
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          set -o pipefail
+          for i in 1 2 3; do
+            if flutter build appbundle --release --build-number=$((100 + ${{ github.run_number }})) 2>&1 | tee -a build.log; then
+              cp build/app/outputs/bundle/release/app-release.aab build/app/outputs/flutter-apk/ikhtabirni-play.aab; exit 0
+            fi
+            echo "aab attempt $i failed, retrying in 60s"; sleep 60
+          done
+          exit 1
+
       - name: Publish APK to Releases
         if: success()
         uses: softprops/action-gh-release@v2
@@ -94,7 +108,9 @@ jobs:
           tag_name: ikhtabirni-v3-${{ github.run_number }}
           name: "Ikhtabirni 3.3 - build ${{ github.run_number }}"
           target_commitish: ${{ github.sha }}
-          files: build/app/outputs/flutter-apk/*.apk
+          files: |
+            build/app/outputs/flutter-apk/*.apk
+            build/app/outputs/flutter-apk/*.aab
 
       - name: Publish logs on failure
         if: failure()

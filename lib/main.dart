@@ -17,7 +17,7 @@ import 'study.dart';
 import 'subjects.dart';
 import 'ui.dart';
 
-const appVersion = '3.3.1';
+const appVersion = '3.3.2';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
