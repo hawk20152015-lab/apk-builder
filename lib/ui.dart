@@ -589,27 +589,31 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: c,
-      builder: (ctx, _) => Transform.rotate(
-        angle: c.value * math.pi * 2,
-        child: Container(
-          width: 64,
-          height: 64,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: SweepGradient(colors: [Color(0x006C5CE7), Color(0xFF6C5CE7), Color(0xFF3FA9F5), Color(0xFFFF5F9E)]),
-          ),
-          child: Center(
+    return SizedBox(
+      width: 64,
+      height: 64,
+      child: Stack(alignment: Alignment.center, children: [
+        AnimatedBuilder(
+          animation: c,
+          builder: (ctx, _) => Transform.rotate(
+            angle: c.value * math.pi * 2,
             child: Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: context.card),
-              child: Icon(Icons.auto_awesome, color: context.cs.primary),
+              width: 64,
+              height: 64,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: SweepGradient(colors: [Color(0x006C5CE7), Color(0xFF6C5CE7), Color(0xFF3FA9F5), Color(0xFFFF5F9E)]),
+              ),
             ),
           ),
         ),
-      ),
+        Container(
+          width: 50,
+          height: 50,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: context.card),
+          child: Padding(padding: const EdgeInsets.all(8), child: Image.asset('assets/candle.png')),
+        ),
+      ]),
     );
   }
 }

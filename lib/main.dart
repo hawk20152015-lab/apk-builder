@@ -17,7 +17,7 @@ import 'study.dart';
 import 'subjects.dart';
 import 'ui.dart';
 
-const appVersion = '3.3.2';
+const appVersion = '3.4.0';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,7 +36,7 @@ class IkhtabirniApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
     return MaterialApp(
-      title: 'Ikhtabirni',
+      title: 'الطالب',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
@@ -79,7 +79,7 @@ class _Splash extends StatelessWidget {
   Widget build(BuildContext context) => const Scaffold(
         body: DecoratedBox(
           decoration: BoxDecoration(gradient: Grad.main),
-          child: Center(child: Icon(Icons.auto_awesome, color: Colors.white, size: 64)),
+          child: Center(child: Image(image: AssetImage('assets/candle.png'), height: 120)),
         ),
       );
 }

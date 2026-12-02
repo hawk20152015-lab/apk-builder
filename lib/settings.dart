@@ -238,11 +238,7 @@ class _SettingsPageState extends State<SettingsPage> {
         const SizedBox(height: 20),
         Center(
           child: Column(children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(gradient: Grad.main, borderRadius: BorderRadius.circular(20)),
-              child: const Icon(Icons.auto_awesome, color: Colors.white, size: 30),
-            ),
+            Image.asset('assets/candle.png', height: 86),
             const SizedBox(height: 8),
             Text('${tr('app')} — ${tr('version')} $appVersion', style: const TextStyle(fontWeight: FontWeight.w800)),
             Text(tr('copyright'), style: TextStyle(color: context.sub, fontSize: 12.5)),

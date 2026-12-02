@@ -1,7 +1,7 @@
 name: ikhtabirni
 description: "اختبرني — يقرأ المحاضرات ويلخصها ويولد اختبارات ذكية. © عمر كريم"
 publish_to: 'none'
-version: 3.3.2+7
+version: 3.4.0+8
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -31,6 +31,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon.png
+    - assets/candle.png
   fonts:
     - family: Tajawal
       fonts:

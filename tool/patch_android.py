@@ -76,6 +76,6 @@ if 'ScheduledNotificationReceiver' not in x:
         </receiver>
     </application>'''
     x = x.replace('</application>', rec, 1)
-x = re.sub(r'android:label="[^"]*"', 'android:label="اختبرني"', x)
+x = re.sub(r'android:label="[^"]*"', 'android:label="الطالب"', x)
 open(m, 'w').write(x)
 print(x)

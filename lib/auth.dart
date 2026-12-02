@@ -226,7 +226,7 @@ class _LoginPageState extends State<LoginPage> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(24)),
-              child: const Icon(Icons.auto_awesome, color: Colors.white, size: 40),
+              child: Image.asset('assets/candle.png', height: 64),
             ),
             const SizedBox(height: 14),
             Text(tr('app'), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),

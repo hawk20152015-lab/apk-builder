@@ -12,7 +12,7 @@ String tr(String key, [Map<String, Object?> args = const {}]) {
 
 const Map<String, List<String>> _s = {
   // general
-  'app': ['اختبرني', 'Ikhtabirni'],
+  'app': ['الطالب', 'Al-Talib'],
   'tagline': ['ذاكر بذكاء، واختبر نفسك قبل الامتحان', 'Study smart, test yourself first'],
   'hello': ['أهلاً بك 👋', 'Welcome 👋'],
   'ok': ['حسناً', 'OK'],
