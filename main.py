@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-أرشيف الكتب — تطبيق موبايل لخزن صور الكتب الرسمية مصنفة حسب الدوائر
+أرشيف الكتب — تطبيق موبايل لخزن صور الكتب الرسمية بعناوينها مباشرة
 Python + Kivy 2.3.0 + KivyMD 1.2.0 + SQLite
 """
 import os
 import sqlite3
+import textwrap
 import threading
 import uuid
 from datetime import datetime
@@ -73,6 +74,16 @@ def ar_lines(text, width=34):
     for para in str(text or '').split('\n'):
         out.extend(textwrap.wrap(para, width) or [''])
     return '\n'.join(ar(l) for l in out)
+
+
+def card_title(text, two_lines):
+    """عنوان البطاقة: سطران للعناوين الطويلة إذا كان هناك متسع."""
+    if not two_lines or len(text) <= 20:
+        return ar(text)
+    lines = textwrap.wrap(text, 22) or ['']
+    if len(lines) > 2:
+        lines = [lines[0], lines[1][:20].rstrip() + '...']
+    return '\n'.join(ar(t) for t in lines)
 
 
 def show_toast(msg):
@@ -156,7 +167,7 @@ class DB:
 
     def stats(self):
         q = lambda t: self.con.execute('SELECT COUNT(*) FROM ' + t).fetchone()[0]
-        return q('depts'), q('letters'), q('images')
+        return q("depts WHERE name != ''"), q('letters'), q('images')
 
     def dept_name(self, dept_id):
         r = self.con.execute('SELECT name FROM depts WHERE id = ?', (dept_id,)).fetchone()
@@ -166,7 +177,7 @@ class DB:
     def depts(self, q=''):
         return self.con.execute('''
             SELECT d.*, (SELECT COUNT(*) FROM letters l WHERE l.dept_id = d.id) AS n
-            FROM depts d WHERE d.name LIKE ? ORDER BY d.name''', ('%' + q + '%',)).fetchall()
+            FROM depts d WHERE d.name != '' AND d.name LIKE ? ORDER BY d.name''', ('%' + q + '%',)).fetchall()
 
     def dept_exists(self, name, exclude_id=0):
         return self.con.execute('SELECT 1 FROM depts WHERE name = ? AND id != ?',
@@ -175,6 +186,16 @@ class DB:
     def add_dept(self, name):
         self.con.execute('INSERT INTO depts(name, created) VALUES(?, ?)', (name, self.now()))
         self.con.commit()
+
+    def direct_dept(self):
+        """دائرة مخفية (بلا اسم) تُحفظ فيها الكتب المضافة مباشرة، حتى تبقى
+        النسخ الاحتياطية متوافقة مع الإصدارات السابقة."""
+        row = self.con.execute("SELECT id FROM depts WHERE name = ''").fetchone()
+        if row:
+            return row['id']
+        cur = self.con.execute("INSERT INTO depts(name, created) VALUES('', ?)", (self.now(),))
+        self.con.commit()
+        return cur.lastrowid
 
     def rename_dept(self, dept_id, name):
         self.con.execute('UPDATE depts SET name = ? WHERE id = ?', (name, dept_id))
@@ -199,6 +220,17 @@ class DB:
             FROM letters l
             WHERE l.dept_id = ? AND (l.title LIKE ? OR IFNULL(l.owner, '') LIKE ?)
             ORDER BY l.id DESC''', (dept_id, like, like)).fetchall()
+
+    def all_letters(self, q='', limit=30, offset=0):
+        like = '%' + q + '%'
+        return self.con.execute('''
+            SELECT l.*, d.name AS dept,
+              (SELECT COUNT(*) FROM images i WHERE i.letter_id = l.id) AS n,
+              (SELECT thumb FROM images i WHERE i.letter_id = l.id AND IFNULL(i.kind, 'img') = 'img'
+               ORDER BY pos, id LIMIT 1) AS th
+            FROM letters l JOIN depts d ON d.id = l.dept_id
+            WHERE l.title LIKE ? OR IFNULL(l.owner, '') LIKE ? OR d.name LIKE ?
+            ORDER BY l.id DESC LIMIT ? OFFSET ?''', (like, like, like, limit, offset)).fetchall()
 
     def get_letter(self, letter_id):
         return self.con.execute('SELECT * FROM letters WHERE id = ?', (letter_id,)).fetchone()
@@ -345,6 +377,7 @@ class LetterCard(MDCard):
     letter_id = NumericProperty(0)
     title_raw = StringProperty('')
     owner_raw = StringProperty('')
+    dept_raw = StringProperty('')
     date = StringProperty('')
     n = NumericProperty(0)
     thumb = StringProperty('')
@@ -433,6 +466,83 @@ class ZoomScatter(Scatter):
 
 
 # ---------------------------------------------------------------- الشاشات
+class LetterActions:
+    """حذف ومشاركة الكتاب من بطاقته (الرئيسية وشاشة الدائرة)."""
+    def delete_letter(self, letter_id, title):
+        app = MDApp.get_running_app()
+
+        def ok():
+            app.remove_files(app.db.delete_letter(letter_id))
+            self.refresh()
+            show_toast('تم حذف الكتاب')
+        app.confirm('حذف الكتاب وصوره؟', title, ok)
+
+    def share_letter(self, letter_id):
+        app = MDApp.get_running_app()
+        r = app.db.get_letter(letter_id)
+        if not r:
+            return
+        items = [{'file': i['file'], 'kind': i['kind'] or 'img', 'orig': i['orig'] or ''}
+                 for i in app.db.images(letter_id)]
+        app.share_letter(items, r['title'], r['owner'] or '', app.db.dept_name(r['dept_id']))
+
+
+class HomeScreen(LetterActions, Screen):
+    """الشاشة الرئيسية: كل الكتب مباشرة، والأحدث أولاً."""
+    PAGE = 30
+
+    def on_kv_post(self, base):
+        self.shown, self.more = 0, False
+
+    def on_pre_enter(self, *a):
+        self.refresh(keep=True)
+
+    def refresh(self, *a, keep=False):
+        app = MDApp.get_running_app()
+        want = max(self.PAGE, self.shown) if keep else self.PAGE
+        self.ids.box.clear_widgets()
+        self.shown = 0
+        self._append(want)
+        if not keep:
+            self.ids.scroll.scroll_y = 1
+        nd, nl, ni = app.db.stats()
+        self.ids.st_l.value, self.ids.st_i.value = str(nl), str(ni)
+        has = nd > 0
+        b = self.ids.depts_btn
+        b.opacity, b.disabled = (1, False) if has else (0, True)
+        self.ids.empty.text = '' if self.shown else ar(
+            'لا توجد نتائج' if self.ids.search.raw.strip() else 'لا توجد كتب بعد — اضغط + للإضافة')
+
+    def _append(self, count):
+        app = MDApp.get_running_app()
+        rows = app.db.all_letters(self.ids.search.raw.strip(), count, self.shown)
+        for r in rows:
+            self.ids.box.add_widget(LetterCard(
+                letter_id=r['id'], title_raw=r['title'], owner_raw=r['owner'] or '',
+                dept_raw=r['dept'], date=(r['created'] or '')[:10], n=r['n'],
+                thumb=app.path(r['th']) if r['th'] else '',
+                accent=app.accent_for(r['dept_id'] if r['dept'] else r['id'])))
+        self.shown += len(rows)
+        self.more = len(rows) == count
+
+    def on_scroll(self, sv):
+        # تحميل بقية الكتب عند الاقتراب من نهاية القائمة
+        if self.more and sv.scroll_y < .1:
+            self.more = False
+            Clock.schedule_once(self._load_more, 0)
+
+    def _load_more(self, dt):
+        sv, box = self.ids.scroll, self.ids.box
+        top = (1 - sv.scroll_y) * max(0, box.height - sv.height)
+        self._append(self.PAGE)
+
+        def fix(dt):
+            span = box.height - sv.height
+            if span > 0:
+                sv.scroll_y = max(0, min(1, 1 - top / span))
+        Clock.schedule_once(fix, 0)
+
+
 class DeptScreen(Screen):
     def on_pre_enter(self, *a):
         self.refresh()
@@ -446,8 +556,6 @@ class DeptScreen(Screen):
         for r in rows:
             box.add_widget(DeptCard(dept_id=r['id'], name_raw=r['name'], count=r['n'],
                                    accent=app.accent_for(r['id'])))
-        nd, nl, ni = app.db.stats()
-        self.ids.st_d.value, self.ids.st_l.value, self.ids.st_i.value = str(nd), str(nl), str(ni)
         self.ids.empty.text = '' if rows else ar(
             'لا توجد نتائج' if q else 'لا توجد دوائر بعد — اضغط + للإضافة')
 
@@ -483,7 +591,7 @@ class DeptScreen(Screen):
         app.confirm('حذف الدائرة وكل كتبها؟', name, ok)
 
 
-class LettersScreen(Screen):
+class LettersScreen(LetterActions, Screen):
     dept_id = NumericProperty(0)
     dept_name = StringProperty('')
 
@@ -504,26 +612,10 @@ class LettersScreen(Screen):
         self.ids.empty.text = '' if rows else ar(
             'لا توجد نتائج' if q else 'لا توجد كتب — اضغط + لإضافة كتاب')
 
-    def delete_letter(self, letter_id, title):
-        app = MDApp.get_running_app()
-
-        def ok():
-            app.remove_files(app.db.delete_letter(letter_id))
-            self.refresh()
-            show_toast('تم حذف الكتاب')
-        app.confirm('حذف الكتاب وصوره؟', title, ok)
-
-    def share_letter(self, letter_id):
-        app = MDApp.get_running_app()
-        r = app.db.get_letter(letter_id)
-        if not r:
-            return
-        items = [{'file': i['file'], 'kind': i['kind'] or 'img', 'orig': i['orig'] or ''}
-                 for i in app.db.images(letter_id)]
-        app.share_letter(items, r['title'], r['owner'] or '', self.dept_name)
-
 
 class LetterScreen(Screen):
+    show_owner = BooleanProperty(False)
+
     def on_kv_post(self, base):
         self.items, self.removed = [], []
         self.dirty = self.busy = False
@@ -536,6 +628,7 @@ class LetterScreen(Screen):
 
     def load(self, dept_id, letter_id=None):
         app = MDApp.get_running_app()
+        # dept_id = None: كتاب مضاف مباشرة بدون دائرة
         self.dept_id, self.letter_id = dept_id, letter_id
         self.items, self.removed = [], []
         self.set_busy(False)
@@ -553,6 +646,8 @@ class LetterScreen(Screen):
             self.ids.owner.set_raw('')
             self.ids.date_lbl.text = ''
             self.ids.hdr.text = ar('كتاب جديد')
+        # الإضافة بالعنوان فقط؛ حقل صاحب الشأن يظهر للكتب القديمة التي تحتويه
+        self.show_owner = bool(self.ids.owner.raw)
         self.dirty = False
         self.render_images()
 
@@ -640,6 +735,8 @@ class LetterScreen(Screen):
             show_toast('اكتب عنوان الكتاب')
             return
         if self.letter_id is None:
+            if self.dept_id is None:
+                self.dept_id = db.direct_dept()
             self.letter_id = db.add_letter(self.dept_id, title, owner)
         else:
             db.update_letter(self.letter_id, title, owner)
@@ -656,7 +753,7 @@ class LetterScreen(Screen):
         self.removed = []
         self.dirty = False
         show_toast('تم الحفظ')
-        app.switch('letters', forward=False)
+        app.switch(app.letter_from, forward=False)
 
     def try_close(self):
         if self.busy:
@@ -672,7 +769,7 @@ class LetterScreen(Screen):
         app.remove_files([f for it in self.items if it['id'] is None
                           for f in (it['file'], it['thumb'])])
         self.items, self.removed, self.dirty = [], [], False
-        app.switch('letters', forward=False)
+        app.switch(app.letter_from, forward=False)
 
 
 class ViewerScreen(Screen):
@@ -995,29 +1092,33 @@ KV = r'''
             icon: 'share-variant'
             icon_color: app.c_sky
             pos_hint: {'center_x': .5}
-            on_release: app.root.get_screen('letters').share_letter(root.letter_id)
+            on_release: app.root.current_screen.share_letter(root.letter_id)
         SmallIcon:
             icon: 'trash-can-outline'
             icon_color: app.c_red
             pos_hint: {'center_x': .5}
-            on_release: app.root.get_screen('letters').delete_letter(root.letter_id, root.title_raw)
+            on_release: app.root.current_screen.delete_letter(root.letter_id, root.title_raw)
     BoxLayout:
         orientation: 'vertical'
         spacing: dp(2)
         Label:
-            text: app.ar(root.title_raw)
-            font_size: sp(17)
+            text: app.card_title(root.title_raw, not (root.owner_raw or root.dept_raw))
+            font_size: sp(15) if '\n' in self.text else sp(17)
+            line_height: .85 if '\n' in self.text else 1
             bold: True
             color: app.c_text
             halign: 'right'
             valign: 'middle'
-            text_size: self.size
-            shorten: True
+            text_size: self.width, (None if '\n' in self.text else self.height)
+            shorten: '\n' not in self.text
             shorten_from: 'left'
         BoxLayout:
             spacing: dp(4)
+            opacity: 1 if root.owner_raw or root.dept_raw else 0
+            size_hint_y: 1 if root.owner_raw or root.dept_raw else None
+            height: 0
             Label:
-                text: app.ar(root.owner_raw or '-')
+                text: app.ar('  •  '.join(t for t in (root.owner_raw, root.dept_raw) if t))
                 font_size: sp(14)
                 color: app.c_sub
                 halign: 'right'
@@ -1026,7 +1127,7 @@ KV = r'''
                 shorten: True
                 shorten_from: 'left'
             MDIcon:
-                icon: 'account-outline'
+                icon: 'account-outline' if root.owner_raw else 'folder-outline'
                 theme_text_color: 'Custom'
                 text_color: app.c_muted
                 font_size: sp(17)
@@ -1102,7 +1203,7 @@ KV = r'''
         pos_hint: {'center_y': .5}
     Widget
 
-<DeptScreen>:
+<HomeScreen>:
     BoxLayout:
         orientation: 'vertical'
         canvas.before:
@@ -1140,11 +1241,12 @@ KV = r'''
                 WhiteIcon:
                     icon: 'cloud-sync-outline'
                     on_release: app.backup_menu()
-                Widget
+                WhiteIcon:
+                    id: depts_btn
+                    icon: 'folder-multiple-outline'
+                    on_release: app.switch('depts')
                 BoxLayout:
                     orientation: 'vertical'
-                    size_hint_x: None
-                    width: dp(220)
                     Label:
                         text: app.ar('أرشيف الكتب')
                         bold: True
@@ -1154,14 +1256,14 @@ KV = r'''
                         valign: 'middle'
                         text_size: self.size
                     Label:
-                        text: app.ar('كتبك الرسمية منظمة وجاهزة للمشاركة')
+                        text: app.ar('كل كتبك بمكان واحد')
                         font_size: sp(12.5)
                         color: 1, 1, 1, .8
                         halign: 'right'
                         valign: 'top'
                         text_size: self.size
                         size_hint_y: None
-                        height: dp(18)
+                        height: dp(20)
                 IconBadge:
                     accent: 1, 1, 1, .22
                     icon: 'archive-outline'
@@ -1177,10 +1279,6 @@ KV = r'''
                     id: st_l
                     icon: 'file-document-multiple-outline'
                     label: 'الكتب'
-                StatChip:
-                    id: st_d
-                    icon: 'folder-multiple-outline'
-                    label: 'الدوائر'
             Widget:
                 size_hint_y: None
                 height: dp(2)
@@ -1189,7 +1287,7 @@ KV = r'''
                 height: dp(52)
                 ArabicInput:
                     id: search
-                    hint_raw: 'ابحث عن دائرة...'
+                    hint_raw: 'ابحث بعنوان الكتاب...'
                     padding: [dp(14), max(0, (self.height - self.line_height) / 2.0), dp(44), 0]
                     on_raw: root.refresh()
                 MDIcon:
@@ -1206,14 +1304,16 @@ KV = r'''
             padding: dp(20), dp(8), dp(20), 0
             Widget
             Label:
-                text: app.ar('الدوائر')
+                text: app.ar('الكتب')
                 bold: True
                 font_size: sp(16)
                 color: app.c_text
                 size_hint_x: None
                 width: self.texture_size[0]
         ScrollView:
+            id: scroll
             do_scroll_x: False
+            on_scroll_y: root.on_scroll(self)
             MDBoxLayout:
                 id: box
                 orientation: 'vertical'
@@ -1225,6 +1325,63 @@ KV = r'''
         id: empty
     AppFab:
         pos: dp(18), dp(60)
+        on_release: app.new_letter(direct=True)
+
+<DeptScreen>:
+    BoxLayout:
+        orientation: 'vertical'
+        canvas.before:
+            Color:
+                rgba: app.c_bg
+            Rectangle:
+                pos: self.pos
+                size: self.size
+        TopBar:
+            Widget:
+                size_hint_x: None
+                width: dp(4)
+            BarTitle:
+                text: app.ar('الدوائر')
+            MDIcon:
+                icon: 'folder-open'
+                theme_text_color: 'Custom'
+                text_color: hx('#FDE68A')
+                size_hint_x: None
+                width: dp(30)
+                pos_hint: {'center_y': .5}
+            WhiteIcon:
+                icon: 'arrow-right'
+                on_release: app.go_back()
+        BoxLayout:
+            size_hint_y: None
+            height: dp(70)
+            padding: dp(14), dp(10)
+            RelativeLayout:
+                ArabicInput:
+                    id: search
+                    hint_raw: 'ابحث عن دائرة...'
+                    padding: [dp(14), max(0, (self.height - self.line_height) / 2.0), dp(44), 0]
+                    on_raw: root.refresh()
+                MDIcon:
+                    icon: 'magnify'
+                    theme_text_color: 'Custom'
+                    text_color: app.c_primary
+                    font_size: sp(24)
+                    size_hint: None, None
+                    size: dp(28), dp(28)
+                    pos: self.parent.width - dp(38), (self.parent.height - dp(28)) / 2
+        ScrollView:
+            do_scroll_x: False
+            MDBoxLayout:
+                id: box
+                orientation: 'vertical'
+                adaptive_height: True
+                padding: dp(14), dp(4), dp(14), dp(96)
+                spacing: dp(12)
+    EmptyLabel:
+        id: empty
+    AppFab:
+        pos: dp(18), dp(22)
         on_release: root.add_dept()
 
 <LettersScreen>:
@@ -1333,13 +1490,17 @@ KV = r'''
                         height: dp(50)
                         hint_raw: 'مثال: كتاب رقم 125 بخصوص...'
                     RLabel:
-                        text: app.ar('اسم صاحب الشأن')
+                        text: app.ar('اسم صاحب الشأن') if root.show_owner else ''
                         bold: True
                         color: app.c_primary
+                        height: dp(26) if root.show_owner else 0
+                        opacity: 1 if root.show_owner else 0
                     ArabicInput:
                         id: owner
                         size_hint_y: None
-                        height: dp(50)
+                        height: dp(50) if root.show_owner else 0
+                        opacity: 1 if root.show_owner else 0
+                        disabled: not root.show_owner
                         hint_raw: 'الاسم الكامل'
                     RLabel:
                         id: date_lbl
@@ -1500,6 +1661,8 @@ class ArchiveApp(MDApp):
 
         Builder.load_string(KV)
         sm = ScreenManager(transition=SlideTransition(duration=.18))
+        self.letter_from = 'home'
+        sm.add_widget(HomeScreen(name='home'))
         sm.add_widget(DeptScreen(name='depts'))
         sm.add_widget(LettersScreen(name='letters'))
         sm.add_widget(LetterScreen(name='letter'))
@@ -1508,7 +1671,7 @@ class ArchiveApp(MDApp):
         return sm
 
     def on_start(self):
-        self.root.get_screen('depts').refresh()
+        self.root.get_screen('home').refresh()
         if platform == 'android':
             self.chooser = Chooser(self._on_chosen)
 
@@ -1518,6 +1681,9 @@ class ArchiveApp(MDApp):
     # ---- أدوات
     def ar(self, text):
         return ar(text)
+
+    def card_title(self, text, two_lines):
+        return card_title(text, two_lines)
 
     def accent_for(self, dept_id):
         return hx(ACCENTS[int(dept_id) % len(ACCENTS)])
@@ -1543,15 +1709,19 @@ class ArchiveApp(MDApp):
         s.ids.search.set_raw('')
         self.switch('letters')
 
-    def open_letter(self, letter_id):
-        dept_id = self.root.get_screen('letters').dept_id
-        self.root.get_screen('letter').load(dept_id, int(letter_id))
+    def _show_letter(self, dept_id, letter_id):
+        if self.root.current in ('home', 'letters'):
+            self.letter_from = self.root.current
+        self.root.get_screen('letter').load(dept_id, letter_id)
         self.switch('letter')
 
-    def new_letter(self):
-        dept_id = self.root.get_screen('letters').dept_id
-        self.root.get_screen('letter').load(dept_id, None)
-        self.switch('letter')
+    def open_letter(self, letter_id):
+        r = self.db.get_letter(int(letter_id))
+        if r:
+            self._show_letter(r['dept_id'], r['id'])
+
+    def new_letter(self, direct=False):
+        self._show_letter(None if direct else self.root.get_screen('letters').dept_id, None)
 
     def open_viewer(self, paths, idx):
         self.root.get_screen('viewer').show(paths, idx)
@@ -1565,6 +1735,8 @@ class ArchiveApp(MDApp):
             self.root.get_screen('letter').try_close()
         elif cur == 'letters':
             self.switch('depts', forward=False)
+        elif cur == 'depts':
+            self.switch('home', forward=False)
         else:
             return False
         return True
@@ -2132,8 +2304,8 @@ class ArchiveApp(MDApp):
                     pass
             os.makedirs(self.img_dir, exist_ok=True)
             self.db = DB(db_path)
-            self.root.get_screen('depts').refresh()
-            self.switch('depts', forward=False)
+            self.root.get_screen('home').refresh()
+            self.switch('home', forward=False)
 
 
 if __name__ == '__main__':
