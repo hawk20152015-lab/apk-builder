@@ -146,7 +146,8 @@ class _EmotionsScreenState extends State<EmotionsScreen> with BuddySpeaker {
                       crossAxisCount: cols,
                       mainAxisSpacing: 16,
                       crossAxisSpacing: 16,
-                      childAspectRatio: 0.9,
+                      // البطاقة تتعدل حسب الشاشة حتى الفم والاسم يبينون كلهم (تابلت بالعرض، مستوى سهل)
+                      childAspectRatio: fitAspect(box, n, cols, spacing: 16, min: 0.9, max: 6),
                       physics: const NeverScrollableScrollPhysics(),
                       children: [for (final e in options) _faceCard(e)],
                     );

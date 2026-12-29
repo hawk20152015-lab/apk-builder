@@ -350,6 +350,7 @@ def sized(name, w, h, dpi):
     home()
     tap("المشاعر", exact=True)
     need("وين الوجه", 40)
+    shot(f"{name}_emotions_easy")
     tap("أصعب", exact=True)
     time.sleep(2)
     shot(f"{name}_emotions_hard")
@@ -370,9 +371,9 @@ def phone_portrait():
     sized("phone", 1080, 2340, 440)
 
 
-@step("شاشة تلفون بالعرض")
-def phone_landscape():
-    sized("phone_land", 2340, 1080, 440)
+@step("تابلت 8 بوصة بالعرض")
+def tablet8_landscape():
+    sized("tab8_land", 1340, 800, 213)
 
 
 shell("wm size reset")
